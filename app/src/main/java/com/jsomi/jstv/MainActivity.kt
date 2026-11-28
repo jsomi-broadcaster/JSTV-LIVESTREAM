@@ -121,7 +121,7 @@ fun JSTVApp() {
                         colors = CardDefaults.cardColors(containerColor = if (selected.name==s.name) Color(0xFF3A3A1A) else Color(0xFF1A1A2E))) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Text(s.name, color = Color.White, fontSize = 16.sp)
-                                Text(if (s.live) "● LIVE" else "○ OFFLINE", color = if (s.live) Color.Red else Color.Gray)
-                            }
-                            Text("${s.country} • ${s.city} • ${s.lang}", color = Color
+                                                    Text(s.name, color = Color.White, fontSize = 16.sp)
+                    Text(if (s.live) "• LIVE" else "○ OFFLINE", color = if (s.live) Color.Red else Color.Gray)
+                }
+                Text("${s.country} • ${s.city} • ${s.lang}", color = Color.Gray)
