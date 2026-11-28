@@ -18,13 +18,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.2
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
       - name: Build APK
-        run: |
-          chmod +x gradlew || true
-          ./gradlew assembleDebug || gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: Upload JSTV APK
         uses: actions/upload-artifact@v4
