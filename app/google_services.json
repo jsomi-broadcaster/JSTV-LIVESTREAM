@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "963989598148",
+    "project_id": "jstv-app-5cbfe",
+    "storage_bucket": "jstv-app-5cbfe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:963989598148:android:cad6a585f69dd344707e91",
+        "android_client_info": {
+          "package_name": "com.jsomi.jstv"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC_rjMIl9Q8xIjhNBMDSCeR_bhVOUXOQz0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
