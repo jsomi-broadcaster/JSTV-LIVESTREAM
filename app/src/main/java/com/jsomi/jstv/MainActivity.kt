@@ -1,19 +1,29 @@
 package com.jsomi.jstv
 
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Locale
 
 data class Streamer(
@@ -23,7 +33,8 @@ data class Streamer(
     val lang: String,
     val viewers: String,
     val live: Boolean,
-    val channel: String
+    val channel: String,
+    val videoId: String
 )
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +42,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { JSTVApp() }
     }
+}
+
+@Composable
+fun VideoPlayer(videoId: String) {
+    val html = """
+        <html><body style="margin:0;padding:0;background:black;">
+        <iframe width="100%" height="100%" src="https://www.youtube.com/embed/$videoId?autoplay=1&rel=0" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+        </body></html>
+    """.trimIndent()
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                webViewClient = WebViewClient()
+                loadData(html, "text/html", "utf-8")
+            }
+        },
+        update = { webView ->
+            webView.loadData(html, "text/html", "utf-8")
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,8 +84,8 @@ fun JSTVApp() {
     var streamers by remember {
         mutableStateOf(
             listOf(
-                Streamer("Apostle Kevin Liyayi", "Kenya", "Mombasa", "English / Swahili", "2.4k", true, "Main Sanctuary"),
-                Streamer("Pastor Grace Okafor", "Nigeria", "Lagos", "English / Igbo", "3.1k", true, "Lagos Fire")
+                Streamer("Apostle Kevin Liyayi", "Kenya", "Mombasa", "English / Swahili", "2.4k", true, "Main Sanctuary", "jfKfPfyJRdk"),
+                Streamer("Pastor Grace Okafor", "Nigeria", "Lagos", "English / Igbo", "3.1k", true, "Lagos Fire", "jfKfPfyJRdk")
             )
         )
     }
@@ -62,6 +96,7 @@ fun JSTVApp() {
     var myLang by remember { mutableStateOf("English") }
     var myCountry by remember { mutableStateOf("Kenya") }
     var myChannel by remember { mutableStateOf("My Channel") }
+    var myVideoId by remember { mutableStateOf("") }
     var showCountryPicker by remember { mutableStateOf(false) }
 
     val filtered = streamers.filter { s ->
@@ -71,8 +106,20 @@ fun JSTVApp() {
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0B0B12)).padding(16.dp)) {
-        Text("JSTV 🌍", color = Color(0xFFFFD700), fontSize = 42.sp)
-        Text("JEHOVAH SHALOM OUTREACH MINISTRY INTERNATIONAL", color = Color.White, fontSize = 11.sp)
+        // ===== YOUR REAL LOGO =====
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(id = R.drawable.jstv_logo),
+                contentDescription = "JSTV Logo",
+                modifier = Modifier.size(62.dp).clip(CircleShape)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text("JSTV 🌍", color = Color(0xFFFFD700), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text("JEHOVAH SHALOM OUTREACH", color = Color.White, fontSize = 11.sp)
+                Text("MINISTRY INTERNATIONAL", color = Color.White, fontSize = 11.sp)
+            }
+        }
         Text("ALL NATIONS • ALL COUNTRIES • ONE CHURCH • Rev 7:9", color = Color(0xFFFFD700), fontSize = 11.sp)
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -90,6 +137,11 @@ fun JSTVApp() {
         Spacer(modifier = Modifier.height(12.dp))
 
         if (role == "Viewer") {
+            VideoPlayer(videoId = selected.videoId)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("▶ NOW PLAYING: ${selected.name}", color = Color(0xFFFFD700), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("${selected.channel} • ${selected.country} • ${selected.viewers} watching", color = Color.White, fontSize = 13.sp)
+            Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -114,7 +166,7 @@ fun JSTVApp() {
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text("Live From Around The World • ${filtered.size} channels", color = Color.White, fontSize = 18.sp)
-            Text("Now Watching: ${selected.name} • ${selected.channel}", color = Color(0xFFFFD700), fontSize = 14.sp)
+            Text("Tap any pastor to watch their video", color = Color.Gray, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(filtered) { s ->
@@ -136,11 +188,13 @@ fun JSTVApp() {
         }
 
         if (role == "Streamer") {
-            Text("Go Live - Any Country", color = Color.White, fontSize = 20.sp)
+            Text("Go Live - Any Country", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(value = myName, onValueChange = { myName = it }, label = { Text("Your Name", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             OutlinedTextField(value = myCity, onValueChange = { myCity = it }, label = { Text("Your City", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             OutlinedTextField(value = myChannel, onValueChange = { myChannel = it }, label = { Text("Channel Name", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+            OutlinedTextField(value = myVideoId, onValueChange = { myVideoId = it }, label = { Text("YouTube Video ID (e.g. jfKfPfyJRdk)", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+            Text("Tip: Go to YouTube → Your video → Copy the ID after v= in the link", color = Color.Gray, fontSize = 11.sp)
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = { showCountryPicker = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222))) {
                 Text("Country: $myCountry ▼", color = Color.White)
@@ -156,7 +210,8 @@ fun JSTVApp() {
             Button(
                 onClick = {
                     if (myName.isNotBlank() && myCity.isNotBlank()) {
-                        val newStreamer = Streamer(myName, myCountry, myCity, myLang, "0", true, myChannel)
+                        val vid = if (myVideoId.isBlank()) "jfKfPfyJRdk" else myVideoId
+                        val newStreamer = Streamer(myName, myCountry, myCity, myLang, "0", true, myChannel, vid)
                         streamers = streamers + newStreamer
                         selected = newStreamer
                         role = "Viewer"
@@ -170,11 +225,14 @@ fun JSTVApp() {
         }
 
         if (role == "Developer") {
-            Text("Developer", color = Color.White, fontSize = 20.sp)
+            Text("Developer", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text("Total streamers: ${streamers.size}", color = Color.White)
             Text("Total countries: ${allCountries.size}", color = Color.White)
-            Text("JSTV v1.0 - Built for All Nations", color = Color.Gray)
+            Text("JSTV v3.0 - Video + Your Logo", color = Color.Gray)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("How to use your own video:", color = Color(0xFFFFD700))
+            Text("1. Upload to YouTube\n2. Copy Video ID after v=\n3. Paste in Streamer → YouTube Video ID", color = Color.White)
         }
     }
 }
