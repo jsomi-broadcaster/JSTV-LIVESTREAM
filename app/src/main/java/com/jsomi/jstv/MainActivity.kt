@@ -29,16 +29,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Locale
 
-data class Streamer(
-    val name: String,
-    val country: String,
-    val city: String,
-    val lang: String,
-    val viewers: String,
-    val live: Boolean,
-    val channel: String,
-    val videoId: String
-)
+data class Streamer(val name: String, val country: String, val city: String, val lang: String, val viewers: String, val live: Boolean, val channel: String, val videoId: String)
+data class ChatMsg(val user: String, val text: String, val isPrayer: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,34 +42,15 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun VideoPlayer(videoId: String) {
     val context = LocalContext.current
-    val html = """
-        <html><body style="margin:0;padding:0;background:black;">
-        <iframe width="100%" height="100%" src="https://www.youtube.com/embed/$videoId?autoplay=1&rel=0&playsinline=1" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
-        </body></html>
-    """.trimIndent()
+    val html = """<html><body style="margin:0;padding:0;background:black;"><iframe width="100%" height="100%" src="https://www.youtube.com/embed/$videoId?autoplay=1&rel=0&playsinline=1" frameborder="0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></body></html>""".trimIndent()
     Column {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    webViewClient = WebViewClient()
-                    loadData(html, "text/html", "utf-8")
-                }
-            },
-            update = { it.loadData(html, "text/html", "utf-8") }
-        )
+        AndroidView(modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+            factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = false; webViewClient = WebViewClient(); loadData(html, "text/html", "utf-8") } },
+            update = { it.loadData(html, "text/html", "utf-8") })
         Spacer(modifier = Modifier.height(6.dp))
-        Button(
-            onClick = {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId"))
-                context.startActivity(intent)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFCC0000))
-        ) { Text("▶ If video is black, Tap Here to Watch on YouTube", color = Color.White, fontSize = 12.sp) }
+        Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId"))) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFCC0000))) {
+            Text("▶ If video is black, Tap Here to Watch on YouTube", color = Color.White, fontSize = 12.sp)
+        }
     }
 }
 
@@ -88,34 +61,33 @@ fun JSTVApp() {
     var search by remember { mutableStateOf("") }
     var filterCountry by remember { mutableStateOf("All Countries 🌍") }
     var showFilterPicker by remember { mutableStateOf(false) }
+    var chatText by remember { mutableStateOf("") }
+    var amenCount by remember { mutableStateOf(128) }
+    var chatList by remember { mutableStateOf(listOf(
+        ChatMsg("Mary - Kenya", "Amen! Powerful word 🙏"),
+        ChatMsg("John - Nigeria", "Greetings from Lagos! God bless JSTV"),
+        ChatMsg("Esther - USA", "Pray for my family please", true),
+        ChatMsg("David - UK", "Hallelujah! 🔥")
+    )) }
 
-    val allCountries = remember {
-        listOf("All Countries 🌍") + Locale.getISOCountries().map { code -> Locale("", code).displayCountry }.filter { it.isNotEmpty() }.sorted()
-    }
+    val allCountries = remember { listOf("All Countries 🌍") + Locale.getISOCountries().map { Locale("", it).displayCountry }.filter { it.isNotEmpty() }.sorted() }
 
-    // TEST VIDEO THAT WORKS IN APPS - Replace with your church video ID later
-    var streamers by remember {
-        mutableStateOf(
-            listOf(
-                Streamer("Apostle Kevin Liyayi", "Kenya", "Mombasa", "English / Swahili", "2.4k", true, "Main Sanctuary", "M7lc1UVf-VE"),
-                Streamer("Pastor Grace Okafor", "Nigeria", "Lagos", "English / Igbo", "3.1k", true, "Lagos Fire", "M7lc1UVf-VE")
-            )
-        )
-    }
+    var streamers by remember { mutableStateOf(listOf(
+        Streamer("Apostle Kevin Liyayi", "Kenya", "Mombasa", "English / Swahili", "2.4k", true, "Main Sanctuary", "M7lc1UVf-VE"),
+        Streamer("Pastor Grace Okafor", "Nigeria", "Lagos", "English / Igbo", "3.1k", true, "Lagos Fire", "M7lc1UVf-VE")
+    )) }
     var selected by remember { mutableStateOf(streamers[0]) }
-
     var myName by remember { mutableStateOf("") }
     var myCity by remember { mutableStateOf("") }
-    var myLang by remember { mutableStateOf("English") }
     var myCountry by remember { mutableStateOf("Kenya") }
     var myChannel by remember { mutableStateOf("My Channel") }
     var myVideoId by remember { mutableStateOf("") }
+    var myLang by remember { mutableStateOf("English") }
     var showCountryPicker by remember { mutableStateOf(false) }
 
     val filtered = streamers.filter { s ->
-        val matchCountry = filterCountry == "All Countries 🌍" || s.country == filterCountry
-        val matchSearch = search.isEmpty() || s.name.contains(search, true) || s.country.contains(search, true) || s.city.contains(search, true)
-        matchCountry && matchSearch
+        (filterCountry == "All Countries 🌍" || s.country == filterCountry) &&
+        (search.isEmpty() || s.name.contains(search, true) || s.country.contains(search, true) || s.city.contains(search, true))
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0B0B12)).padding(16.dp)) {
@@ -130,7 +102,6 @@ fun JSTVApp() {
         }
         Text("ALL NATIONS • ALL COUNTRIES • ONE CHURCH • Rev 7:9", color = Color(0xFFFFD700), fontSize = 11.sp)
         Spacer(modifier = Modifier.height(12.dp))
-
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Viewer", "Streamer", "Developer").forEach { r ->
                 Button(onClick = { role = r }, colors = ButtonDefaults.buttonColors(containerColor = if (role == r) Color(0xFFFFD700) else Color(0xFF222222)), modifier = Modifier.weight(1f)) {
@@ -145,20 +116,47 @@ fun JSTVApp() {
             Spacer(modifier = Modifier.height(8.dp))
             Text("▶ NOW PLAYING: ${selected.name}", color = Color(0xFFFFD700), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("${selected.channel} • ${selected.country} • ${selected.viewers} watching", color = Color.White, fontSize = 13.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // AMEN + PRAYER ROW
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { amenCount++ }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700))) {
+                    Text("🙏 AMEN $amenCount", color = Color.Black, fontSize = 13.sp)
+                }
+                Button(onClick = { chatList = chatList + ChatMsg("You", "🙏 PRAY FOR ME - Please pray for my family", true) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6A1B9A))) {
+                    Text("🙏 PRAY FOR ME", color = Color.White, fontSize = 13.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // LIVE CHAT BOX
+            Text("💬 LIVE CHAT • ${chatList.size} messages", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            LazyColumn(modifier = Modifier.height(130.dp).background(Color(0xFF1A1A2E), RoundedCornerShape(8.dp)).padding(8.dp)) {
+                items(chatList) { m ->
+                    Column(modifier = Modifier.padding(vertical = 3.dp)) {
+                        Text(m.user + if (m.isPrayer) " 🙏 PRAYER" else "", color = if (m.isPrayer) Color(0xFFFFD700) else Color(0xFF90CAF9), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(m.text, color = Color.White, fontSize = 13.sp)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row {
+                OutlinedTextField(value = chatText, onValueChange = { chatText = it }, label = { Text("Type Amen, prayer...", color = Color.Gray) }, modifier = Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = { if (chatText.isNotBlank()) { chatList = chatList + ChatMsg("You - $myCountry", chatText); chatText = "" } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700))) { Text("SEND", color = Color.Black) }
+            }
             Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Search any country, pastor, city...", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = { showFilterPicker = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222))) {
-                Text("Filter: $filterCountry ▼  •  Tap to see ALL countries", color = Color.White)
-            }
+            Button(onClick = { showFilterPicker = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222))) { Text("Filter: $filterCountry ▼", color = Color.White) }
             if (showFilterPicker) {
-                LazyColumn(modifier = Modifier.height(180.dp).background(Color(0xFF1A1A2E))) {
+                LazyColumn(modifier = Modifier.height(120.dp).background(Color(0xFF1A1A2E))) {
                     items(allCountries) { c -> Text(c, color = Color.White, modifier = Modifier.fillMaxWidth().clickable { filterCountry = c; showFilterPicker = false }.padding(12.dp)) }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text("Live From Around The World • ${filtered.size} channels", color = Color.White, fontSize = 18.sp)
-            Spacer(modifier = Modifier.height(8.dp))
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(filtered) { s ->
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { selected = s }, colors = CardDefaults.cardColors(containerColor = if (selected.name == s.name) Color(0xFF3A3A1A) else Color(0xFF1A1A2E))) {
@@ -181,8 +179,7 @@ fun JSTVApp() {
             OutlinedTextField(value = myName, onValueChange = { myName = it }, label = { Text("Your Name", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             OutlinedTextField(value = myCity, onValueChange = { myCity = it }, label = { Text("Your City", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             OutlinedTextField(value = myChannel, onValueChange = { myChannel = it }, label = { Text("Channel Name", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-            OutlinedTextField(value = myVideoId, onValueChange = { myVideoId = it }, label = { Text("YouTube Video ID (e.g. M7lc1UVf-VE)", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-            Text("How to get ID: YouTube link https://youtube.com/watch?v=XXXX → Copy XXXX", color = Color.Gray, fontSize = 11.sp)
+            OutlinedTextField(value = myVideoId, onValueChange = { myVideoId = it }, label = { Text("YouTube Video ID", color = Color.Gray) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = { showCountryPicker = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222))) { Text("Country: $myCountry ▼", color = Color.White) }
             if (showCountryPicker) {
@@ -194,10 +191,8 @@ fun JSTVApp() {
             Button(onClick = {
                 if (myName.isNotBlank() && myCity.isNotBlank()) {
                     val vid = if (myVideoId.isBlank()) "M7lc1UVf-VE" else myVideoId
-                    val newStreamer = Streamer(myName, myCountry, myCity, myLang, "0", true, myChannel, vid)
-                    streamers = streamers + newStreamer
-                    selected = newStreamer
-                    role = "Viewer"
+                    val n = Streamer(myName, myCountry, myCity, myLang, "0", true, myChannel, vid)
+                    streamers = streamers + n; selected = n; role = "Viewer"
                 }
             }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700))) { Text("GO LIVE 🔴", color = Color.Black) }
         }
@@ -207,7 +202,9 @@ fun JSTVApp() {
             Spacer(modifier = Modifier.height(8.dp))
             Text("Total streamers: ${streamers.size}", color = Color.White)
             Text("Total countries: ${allCountries.size}", color = Color.White)
-            Text("JSTV v4.0 - Video Fixed + YouTube Backup", color = Color.Gray)
+            Text("Chat messages: ${chatList.size}", color = Color.White)
+            Text("Amen count: $amenCount", color = Color.White)
+            Text("JSTV v5.0 - Chat + Prayer + Amen", color = Color.Gray)
         }
     }
 }
