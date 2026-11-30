@@ -12,11 +12,11 @@ import androidx.core.content.ContextCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.pedro.library.rtmp.ConnectCheckerRtmp
+import com.pedro.library.base.ConnectChecker
 import com.pedro.library.view.OpenGlView
 import com.pedro.library.rtmp.RtmpCamera2
 
-class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
+class MainActivity : ComponentActivity(), ConnectChecker {
 
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
@@ -163,32 +163,32 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         runOnUiThread { webView.evaluateJavascript("updateLiveUI(false,'Ready - Camera Preview')", null) }
     }
 
-    override fun onConnectionStartedRtmp(rtmpUrl: String) {
+    override fun onConnectionStarted() {
         runOnUiThread { webView.evaluateJavascript("updateLiveUI(false,'Connecting...')", null) }
     }
-    override fun onConnectionSuccessRtmp() {
+    override fun onConnectionSuccess() {
         isStreaming = true
         runOnUiThread {
             Toast.makeText(this, "LIVE! You are now live on destination", Toast.LENGTH_LONG).show()
             webView.evaluateJavascript("updateLiveUI(true,'● LIVE - Streaming to Destination')", null)
         }
     }
-    override fun onConnectionFailedRtmp(reason: String) {
+    override fun onConnectionFailed(reason: String) {
         isStreaming = false
         runOnUiThread {
             Toast.makeText(this, "Failed: $reason - Check Key / Internet", Toast.LENGTH_LONG).show()
             webView.evaluateJavascript("updateLiveUI(false,'Failed - Check Key')", null)
         }
     }
-    override fun onNewBitrateRtmp(bitrate: Long) {}
-    override fun onDisconnectRtmp() {
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() {
         isStreaming = false
         runOnUiThread { webView.evaluateJavascript("updateLiveUI(false,'Disconnected')", null) }
     }
-    override fun onAuthErrorRtmp() {
+    override fun onAuthError() {
         runOnUiThread { Toast.makeText(this, "Auth Error - Wrong Stream Key", Toast.LENGTH_LONG).show() }
     }
-    override fun onAuthSuccessRtmp() {}
+    override fun onAuthSuccess() {}
 
     override fun onDestroy() {
         try { if (rtmpCamera?.isStreaming == true) rtmpCamera?.stopStream(); rtmpCamera?.stopPreview() } catch (e: Exception) {}
