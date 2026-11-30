@@ -12,9 +12,9 @@ import androidx.core.content.ContextCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.pedro.rtmp.utils.ConnectCheckerRtmp
-import com.pedro.rtplibrary.view.OpenGlView
-import com.pedro.rtplibrary.rtmp.RtmpCamera2
+import com.pedro.library.rtmp.ConnectCheckerRtmp
+import com.pedro.library.view.OpenGlView
+import com.pedro.library.rtmp.RtmpCamera2
 
 class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
 
