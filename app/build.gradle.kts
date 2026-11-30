@@ -57,7 +57,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth-ktx")
 
     // Streaming - RootEncoder
-    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtmp:2.4.8")
+    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtmp:2.8.2")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
