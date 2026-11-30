@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.jstv"
+    namespace = "com.jsomi.jstv"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.jstv"
+        applicationId = "com.jsomi.jstv"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
