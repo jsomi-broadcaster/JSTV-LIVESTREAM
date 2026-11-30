@@ -56,6 +56,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
 
-    // REAL RTMP - Direct Phone -> Facebook / YouTube, NO SERVER - Maven Central, NO JitPack
-    implementation("com.arthenica:ffmpeg-kit-full:6.0-2")
+    // REAL RTMP - Direct Phone -> Facebook / YouTube, NO SERVER - CHECKED, RootEncoder 2.8.2
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
+    implementation("com.github.pedroSG94.RootEncoder:extra-sources:2.8.2")
 }
