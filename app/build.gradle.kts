@@ -56,6 +56,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
 
-    // REAL RTMP - Direct Phone -> Facebook / YouTube, NO SERVER
-    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtplibrary:2.3.0")
+    // REAL RTMP - Direct Phone -> Facebook / YouTube, NO SERVER - Maven Central, NO JitPack
+    implementation("com.arthenica:ffmpeg-kit-full:6.0-2")
 }
