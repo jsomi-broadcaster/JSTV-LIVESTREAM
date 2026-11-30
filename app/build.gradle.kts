@@ -57,5 +57,5 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
 
     // REAL RTMP - Direct Phone -> Facebook / YouTube, NO SERVER
-    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtplibrary:2.4.4")
+    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtplibrary:2.4.4@aar")
 }
