@@ -17,13 +17,16 @@ import com.pedro.rtplibrary.view.OpenGlView
 import com.pedro.rtplibrary.rtmp.RtmpCamera2
 
 class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
+
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
     private var isStreaming = false
 
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) startPreview() else Toast.makeText(this, "Allow Camera + Mic", Toast.LENGTH_LONG).show()
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        if (granted.values.all { it }) startPreview()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,12 +34,14 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         val root = FrameLayout(this)
         setContentView(root)
 
+        // ADDED ONLY: Real camera view for RTMP + Open Camera - behind WebView
         openGlView = OpenGlView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         root.addView(openGlView)
         rtmpCamera = RtmpCamera2(openGlView, this)
 
+        // EXISTING: Your WebView
         webView = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(0x00000000)
@@ -58,7 +63,7 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         <style>*{box-sizing:border-box;margin:0}body{background:#000;color:#fff;font-family:Arial}
         .page{display:none;min-height:100vh;padding:20px}.show{display:block}
         #p4{background:transparent !important}
-        .logo{width:90px;height:90px;background:gold;border-radius:50%;margin:30px auto 10px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#000;font-weight:bold}
+        .logo{width:120px;height:120px;margin:20px auto 10px;border:3px solid gold;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:50px}
         .btn{width:100%;padding:15px;border-radius:30px;border:0;background:#fff;color:#000;font-weight:bold;margin:8px 0;font-size:16px}
         .btn-dark{background:#222;color:#fff}.btn-blue{background:#8ab4f8}.card{background:#1a1a1a;border-radius:14px;padding:14px;margin:10px 0}
         input{width:100%;padding:12px;border-radius:10px;background:#222;color:#fff;border:1px solid #333;margin:6px 0}
@@ -79,9 +84,9 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         #liveBadge{display:none;position:fixed;top:70px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:20}
         #vtuberBox{display:none;position:fixed;bottom:180px;left:50%;transform:translateX(-50%);background:#222;border-radius:16px;padding:14px;text-align:center;z-index:25;width:260px}
         </style></head><body>
-        <div id="p1" class="page show" style="background:#000"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><p style="text-align:center;color:gold;margin-top:10px">V1-V8 REAL RTMP - NO SERVER</p><button class="btn" onclick="show('p2')">START</button></div>
+        <div id="p1" class="page show" style="background:#000"><div class="logo">📷</div><h1 style="text-align:center;color:gold;font-size:60px;letter-spacing:8px">JSTV</h1><p style="text-align:center;color:gold;letter-spacing:6px">LIVE SOLUTIONS</p><p style="text-align:center;color:#aaa;margin-top:10px">Jehovah Shammah TV<br>Broadcast Studio</p><p style="text-align:center;color:gold;margin-top:10px">V1-V8 REAL RTMP - NO SERVER</p><button class="btn" onclick="show('p2')">START</button></div>
         <div id="p2" class="page" style="background:#000"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
-        <div id="p3" class="page" style="background:#000"><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('addPlatforms')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4');Android.showCamera()">Continue as Guest</button></div>
+        <div id="p3" class="page" style="background:#000"><div style="text-align:center"><b style="color:gold;font-size:28px">JSTV</b><br><small style="color:gold;letter-spacing:4px">LIVE SOLUTIONS</small></div><h1 style="font-size:38px;margin-top:14px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('addPlatforms')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4');Android.showCamera()">Continue as Guest</button></div>
         <div id="addPlatforms" class="page" style="background:#000"><h2>Add platforms</h2><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><div class="card" style="text-align:center">Facebook<br><small style="color:yellow">Connected</small></div><div class="card" style="text-align:center">YouTube</div><div class="card" style="text-align:center">Twitch</div><div class="card" style="text-align:center">KICK</div><div class="card" style="text-align:center">Instagram</div><div class="card" style="text-align:center">TikTok</div></div><button class="big" onclick="show('p4');Android.showCamera()">Done - Go To Studio</button></div>
         <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE - REAL RTMP</div><div id="statusText" style="position:fixed;top:100px;left:14px;background:rgba(0,0,0,.6);padding:6px 10px;border-radius:10px;font-size:12px;z-index:20">Ready - Camera Preview</div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="toggleChat()">CHAT</div><div class="icon" style="background:#1a7a3a" onclick="openSettings()">A</div></div></div>
@@ -90,17 +95,19 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         <div class="source"><button id="sScreen" onclick="setSource('screen')">Screen</button><button id="sCamera" class="on" onclick="setSource('camera')">Camera</button><button id="sVtuber" onclick="setSource('vtuber')">VTuber</button></div>
         <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
         <div class="tabs"><button id="tConnect" onclick="setMode('connect')">CONNECT</button><button id="tLive" class="on" onclick="setMode('live')">LIVE</button><button id="tVideo" onclick="setMode('video')">VIDEO</button><button id="tPhoto" onclick="setMode('photo')">PHOTO</button></div></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><div class="row">Use live status <span style="color:yellow">ON</span></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="settingsPage" class="overlay2"><h2 style="text-align:center">Settings <span style="float:right" onclick="document.getElementById('settingsPage').style.display='none'">X</span></h2><div class="card" style="text-align:center"><b>JSTV FREE - All Features Unlocked</b><div style="background:gold;color:#000;padding:12px;border-radius:20px;margin-top:10px;font-weight:bold">JSTV FREE VERSION</div></div><button class="btn" onclick="document.getElementById('settingsPage').style.display='none'">Close</button></div>
-        <div id="studioPage" class="overlay"><h2>My Studio</h2><div style="display:flex;gap:12px"><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px">Jehovah Shammah TV</div><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center">Text Here</div></div><button class="btn" onclick="document.getElementById('studioPage').style.display='none'">Close Studio</button></div>
+        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><div class="row">Use live status <span style="color:yellow">ON</span></div><div class="row">Save video after streaming <span>OFF</span></div><div class="row">Flip front camera <span>OFF</span></div><div class="row">Camera Pro <span>></span></div><div class="row">Camera Chroma Key <span>></span></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
+        <div id="settingsPage" class="overlay2"><h2 style="text-align:center">Settings <span style="float:right" onclick="document.getElementById('settingsPage').style.display='none'">X</span></h2><div class="card" style="text-align:center"><b>JSTV FREE - All Features Unlocked</b><br><small style="color:#aaa">No subscription needed</small><div style="background:gold;color:#000;padding:12px;border-radius:20px;margin-top:10px;font-weight:bold">JSTV FREE VERSION</div></div><div class="row">Stream destinations <span>></span></div><div class="row">Remove JSTV Watermark <span>ON</span></div><div class="row">Screen resolution <span>720P ></span></div><div class="row">App version <span>8.0.0 COMPLETE</span></div><button class="btn" onclick="document.getElementById('settingsPage').style.display='none'">Close Settings</button></div>
+        <div id="studioPage" class="overlay"><h2>My Studio</h2><div style="display:flex;gap:12px;margin-top:14px"><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;padding:8px">Jehovah Shammah TV</div><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center">Text Here</div></div><div class="card"><b>V8 Studio Extras</b><br>Lower Thirds | Overlays | Background Music | Bible Verse Ticker</div><button class="btn" style="margin-top:20px" onclick="document.getElementById('studioPage').style.display='none'">Close Studio</button></div>
         <div id="channelsPage" class="overlay2"><h2>My channels - REAL RTMP</h2>
-        <div class="card"><b>1. Facebook Live</b><br><small>rtmps://live-api-s.facebook.com:443/rtmp/</small><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Stream Key"><button class="btn" onclick="startFacebook()">GO LIVE FACEBOOK ONLY</button></div>
-        <div class="card"><b>2. YouTube Live</b><br><small>rtmp://a.rtmp.youtube.com/live2/</small><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Stream Key"><button class="btn" onclick="startYouTube()">GO LIVE YOUTUBE ONLY</button></div>
-        <div class="card"><b>3. Custom RTMP - Any Destination</b><br><label>Full RTMP URL</label><input id="customRtmp" placeholder="rtmp://.../live/YOUR_KEY"><button class="btn" onclick="startCustom()">GO LIVE CUSTOM</button></div>
+        <div class="card" style="display:flex;justify-content:space-between"><div><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div>
+        <div class="card" style="display:flex;justify-content:space-between"><div><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div>
         <div style="background:#1a2a1a;border:1px solid #00ff88;border-radius:12px;padding:12px;text-align:center"><b style="color:#00ff88">Direct Phone → Facebook / YouTube</b><br><small>No JSTV Server - No Middleman</small></div>
-        <button class="big" id="stopBtn" onclick="Android.stopLive()">■ STOP LIVE</button>
+        <div class="card"><b>1. Facebook Live</b><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Stream Key"><button class="btn" onclick="startFacebook()">GO LIVE FACEBOOK ONLY</button></div>
+        <div class="card"><b>2. YouTube Live</b><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Stream Key"><button class="btn" onclick="startYouTube()">GO LIVE YOUTUBE ONLY</button></div>
+        <div class="card"><b>3. Custom RTMP - Any Destination</b><br><label>Full RTMP URL</label><input id="customRtmp" placeholder="rtmp://.../live/YOUR_KEY"><button class="btn" onclick="startCustom()">GO LIVE CUSTOM</button></div>
+        <button class="big" onclick="Android.stopLive()">■ STOP LIVE</button>
         <button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
-        <div id="connectPage" class="overlay"><h2>CONNECT - V8</h2><div class="card" style="text-align:center"><p style="font-size:60px">📷</p><b>Scan QR to Connect PC Studio</b><div style="background:#fff;color:#000;padding:20px;border-radius:12px;margin:12px 0;font-weight:bold">JSTV-CONNECT-2026</div></div><button class="btn" onclick="document.getElementById('connectPage').style.display='none'">Close</button></div>
+        <div id="connectPage" class="overlay"><h2>CONNECT - V8</h2><div class="card" style="text-align:center"><p style="font-size:60px">📷</p><b>Scan QR to Connect PC Studio</b><div style="background:#fff;color:#000;padding:20px;border-radius:12px;margin:12px 0;font-weight:bold">JSTV-CONNECT-2026</div></div><div class="card"><b>Desktop Studio Link</b><br>jstv-studio.local/connect</div><button class="btn" onclick="document.getElementById('connectPage').style.display='none'">Close Connect</button></div>
         <script>
         function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show'); if(id==='p4'){try{Android.showCamera()}catch(e){}} else {try{Android.hideCamera()}catch(e){}}}
         function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
@@ -117,6 +124,7 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         function openSettings(){document.getElementById('settingsPage').style.display='block';}
         function openStudio(){document.getElementById('studioPage').style.display='block';}
         function openChannels(){document.getElementById('channelsPage').style.display='block';}
+        function toggleCh(btn){let on=btn.innerText==='ON'; btn.innerText=on?'OFF':'ON'; btn.style.background=on?'#555':'#00ff88';}
         function toggleChat(){let c=document.getElementById('chatBox'); c.style.display=c.style.display==='block'?'none':'block';}
         function sendChat(){let inp=document.getElementById('chatInput'); if(!inp.value.trim()) return; let name=localStorage.getItem('jstv_name')||'Guest'; let d=document.createElement('div'); d.innerHTML='<b>'+name+':</b> '+inp.value; document.getElementById('chatMsgs').appendChild(d); inp.value='';}
         </script></body></html>
@@ -138,7 +146,7 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
     }
 
     private fun startRtmp(url: String) {
-        if (url.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }
+        if (url.isBlank()) return
         try {
             if (rtmpCamera?.isStreaming == true) rtmpCamera?.stopStream()
             if (rtmpCamera?.isOnPreview == false) rtmpCamera?.startPreview()
