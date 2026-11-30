@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.pedro.library.base.ConnectChecker
+import com.pedro.common.base.ConnectChecker
 import com.pedro.library.view.OpenGlView
 import com.pedro.library.rtmp.RtmpCamera2
 
