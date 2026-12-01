@@ -2,9 +2,11 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@android:color/black"
+    tools:context=".MainActivity">
 
     <!-- REAL CAMERA PREVIEW -->
     <androidx.camera.view.PreviewView
@@ -17,20 +19,22 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:scaleType="fillCenter" />
 
-    <!-- TOP BAR -->
+    <!-- WHOLE TITLE FROM APP -->
     <TextView
         android:id="@+id/tvTitle"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:text="JSTV LIVE"
+        android:text="JSTV - Jehovah Shalom Outreach Ministry International - Global Livestreaming"
         android:textColor="@android:color/white"
+        android:textSize="14sp"
         android:textStyle="bold"
-        android:textSize="18sp"
+        android:maxLines="2"
         android:layout_margin="16dp"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- FLIP CAMERA BUTTON -->
+    <!-- FLIP CAMERA -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/btnFlip"
         android:layout_width="wrap_content"
@@ -40,7 +44,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- LIVE INDICATOR -->
+    <!-- STATUS -->
     <TextView
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
