@@ -3,8 +3,6 @@ package com.jsomi.jstv
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -12,10 +10,11 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.rtmp.utils.ConnectCheckerRtmp
+import com.pedro.library.view.OpenGlView
 
 class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
 
-    private lateinit var surfaceView: SurfaceView
+    private lateinit var openGlView: OpenGlView
     private lateinit var rtmpCamera: RtmpCamera2
     private lateinit var statusText: TextView
     private lateinit var youtubeKeyInput: EditText
@@ -41,10 +40,10 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         }
         root.addView(statusText)
 
-        surfaceView = SurfaceView(this).apply {
+        openGlView = OpenGlView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        root.addView(surfaceView)
+        root.addView(openGlView)
 
         destSpinner = Spinner(this)
         val dests = arrayOf("YouTube", "Facebook")
@@ -86,19 +85,10 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
             ActivityCompat.requestPermissions(this, perms, 100)
         }
 
-        rtmpCamera = RtmpCamera2(surfaceView, this)
-        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                    rtmpCamera.startPreview()
-                }
-            }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                if (isLive) rtmpCamera.stopStream()
-                rtmpCamera.stopPreview()
-            }
-        })
+        rtmpCamera = RtmpCamera2(openGlView, this)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            rtmpCamera.startPreview()
+        }
     }
 
     private fun toggleLive() {
