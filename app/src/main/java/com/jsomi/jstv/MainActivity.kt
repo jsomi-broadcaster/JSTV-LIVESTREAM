@@ -10,8 +10,8 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.pedro.rtplibrary.rtmp.RtmpCamera2
-import com.pedro.rtmp.utils.ConnectCheckerRtmp
+import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.rtmp.utils.ConnectCheckerRtmp
 
 class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
 
