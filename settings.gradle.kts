@@ -10,8 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
     }
 }
-rootProject.name = "JSTV-LIVESTREAM"
+
+rootProject.name = "JSTV"
 include(":app")
