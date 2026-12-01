@@ -47,5 +47,5 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
-    implementation("com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtplibrary:2.4.7")
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
 }
