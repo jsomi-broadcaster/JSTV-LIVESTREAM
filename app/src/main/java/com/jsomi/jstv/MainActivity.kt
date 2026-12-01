@@ -90,40 +90,31 @@ class MainActivity : ComponentActivity() {
         <script>
         function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0); if(id==='p4'){ startCam(); }}
         function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
-        async function askPerm(){try{let s=await navigator.mediaDevices.getUserMedia({video:true,audio:true});document.getElementById('cam').srcObject=s;}catch(e){} show('p3');}
-        let facing='user', stream=null, camDevices=[];
-        async function getCams(){ try{ let tmp=await navigator.mediaDevices.getUserMedia({video:true,audio:false}); tmp.getTracks().forEach(t=>t.stop()); let devs=await navigator.mediaDevices.enumerateDevices(); camDevices=devs.filter(d=>d.kind==='videoinput'); }catch(e){} }
+        async function askPerm(){try{let s=await navigator.mediaDevices.getUserMedia({video:true,audio:true}); s.getTracks().forEach(t=>t.stop());}catch(e){} show('p3');}
+        let facing='user', stream=null;
+        function stopAll(){
+          let v=document.getElementById('cam');
+          if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+          if(v && v.srcObject){ v.srcObject.getTracks().forEach(t=>t.stop()); v.srcObject=null; }
+          if(v){ v.pause(); v.removeAttribute('src'); v.load(); }
+        }
         async function startCam(){
           let v=document.getElementById('cam');
           try{
-            if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; v.srcObject=null; v.pause(); await new Promise(r=>setTimeout(r,600)); }
-            if(camDevices.length===0) await getCams();
-            let target=null;
-            if(facing==='user'){ target=camDevices.find(d=>/front|user|selfie/i.test(d.label)) || camDevices[0]; }
-            else { target=camDevices.find(d=>/back|rear|environment|main/i.test(d.label)) || camDevices[camDevices.length-1]; }
-            let constraints={video:false,audio:true};
-            if(target) constraints.video={deviceId:{exact:target.deviceId},width:{ideal:1280},height:{ideal:720}};
-            else constraints.video={facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}};
-            stream=await navigator.mediaDevices.getUserMedia(constraints);
+            stopAll();
+            await new Promise(r=>setTimeout(r,800));
+            stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
             v.srcObject=stream;
+            v.style.transform = (facing==='user') ? 'scaleX(-1)' : 'none';
+            v.style.width='100%'; v.style.height='100%'; v.style.left='0'; v.style.top='0';
             await v.play();
-            fixImageOrientation();
           }catch(e){
-            try{ await new Promise(r=>setTimeout(r,600)); stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:true}); v.srcObject=stream; await v.play(); fixImageOrientation(); }
+            // Retry once after full release - fixes Could not start video source
+            try{ stopAll(); await new Promise(r=>setTimeout(r,1000)); stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false}); v.srcObject=stream; v.style.transform=(facing==='user')?'scaleX(-1)':'none'; await v.play(); }
             catch(e2){ alert('Camera error: '+e2.message); }
           }
         }
         function flip(){facing=facing==='user'?'environment':'user'; startCam();}
-        window.addEventListener('orientationchange', fixImageOrientation);
-        window.addEventListener('resize', fixImageOrientation);
-        function fixImageOrientation(){
-          let v=document.getElementById('cam');
-          if(!v) return;
-          let angle = window.orientation || 0;
-          let mirror = (facing==='user') ? 'scaleX(-1) ' : '';
-          let counter = 'rotate(' + (-angle) + 'deg)';
-          v.style.transform = mirror + counter;
-        }
         function setSource(s){document.querySelectorAll('.source button').forEach(b=>b.classList.remove('on')); if(s==='camera')document.getElementById('sCamera').classList.add('on'); if(s==='screen'){document.getElementById('sScreen').classList.add('on'); alert('Screen Share - V8 FREE - Select screen to share');} if(s==='vtuber'){document.getElementById('sVtuber').classList.add('on'); document.getElementById('vtuberBox').style.display='block';}}
         function setAvatar(a){document.getElementById('avatarPreview').innerText=a;}
         let mode='live', isLive=false;
