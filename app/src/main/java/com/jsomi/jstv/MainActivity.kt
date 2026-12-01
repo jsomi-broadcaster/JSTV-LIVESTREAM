@@ -98,17 +98,17 @@ class MainActivity : ComponentActivity() {
         <!-- V8 CONNECT / QR -->
         <div id="connectPage" class="overlay"><h2>CONNECT - V8</h2><div class="card" style="text-align:center"><p style="font-size:60px">📷</p><b>Scan QR to Connect PC Studio</b><br><small style="color:#aaa">Point PC camera at your phone QR</small><div style="background:#fff;color:#000;padding:20px;border-radius:12px;margin:12px 0;font-weight:bold">JSTV-CONNECT-2026</div></div><div class="card"><b>Desktop Studio Link</b><br>jstv-studio.local/connect</div><button class="btn" onclick="document.getElementById('connectPage').style.display='none'">Close Connect</button></div>
         <script>
-        function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
+        function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0); if(id==='p4'){ startCam(); }}
         function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
         async function askPerm(){try{let s=await navigator.mediaDevices.getUserMedia({video:true,audio:true});document.getElementById('cam').srcObject=s;}catch(e){} show('p3');}
         let facing='user', stream=null;
-        async function startCam(){try{if(stream)stream.getTracks().forEach(t=>t.stop()); stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true}); document.getElementById('cam').srcObject=stream;}catch(e){}} startCam();
+        async function startCam(){try{if(stream)stream.getTracks().forEach(t=>t.stop()); stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true}); document.getElementById('cam').srcObject=stream;}catch(e){alert('Camera error: '+e.message);}}
         function flip(){facing=facing==='user'?'environment':'user'; startCam();}
         function setSource(s){document.querySelectorAll('.source button').forEach(b=>b.classList.remove('on')); if(s==='camera')document.getElementById('sCamera').classList.add('on'); if(s==='screen'){document.getElementById('sScreen').classList.add('on'); alert('Screen Share - V8 FREE - Select screen to share');} if(s==='vtuber'){document.getElementById('sVtuber').classList.add('on'); document.getElementById('vtuberBox').style.display='block';}}
         function setAvatar(a){document.getElementById('avatarPreview').innerText=a;}
         let mode='live', isLive=false;
         function setMode(m){mode=m; document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on')); let btn=document.getElementById('mainBtn'); if(m==='live'){document.getElementById('tLive').classList.add('on'); btn.innerText=isLive?'STOP LIVE':'Ready';} if(m==='video'){document.getElementById('tVideo').classList.add('on'); btn.innerHTML='REC';} if(m==='photo'){document.getElementById('tPhoto').classList.add('on'); btn.innerHTML='PHOTO';} if(m==='connect'){document.getElementById('tConnect').classList.add('on'); document.getElementById('connectPage').style.display='block';}}
-        function mainAction(){if(mode==='live'){isLive=!isLive; document.getElementById('liveBadge').style.display=isLive?'block':'none'; document.getElementById('mainBtn').innerText=isLive?'STOP LIVE':'Ready'; if(isLive)alert('JSTV LIVE STARTED - V8'); else alert('LIVE ENDED');} if(mode==='video')alert('VIDEO Recording Started - V8'); if(mode==='photo')alert('PHOTO Taken - V8');}
+        function mainAction(){if(mode==='live'){isLive=!isLive; document.getElementById('liveBadge').style.display=isLive?'STOP LIVE':'Ready'; if(isLive)alert('JSTV LIVE STARTED - V8'); else alert('LIVE ENDED');} if(mode==='video')alert('VIDEO Recording Started - V8'); if(mode==='photo')alert('PHOTO Taken - V8');}
         function goLiveAll(){isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('channelsPage').style.display='none'; alert('JSTV MULTISTREAM STARTED - FREE! Facebook + YouTube + All');}
         function openQuick(){document.getElementById('quickPanel').style.display='block';}
         function openSettings(){document.getElementById('settingsPage').style.display='block';}
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
         function sendChat(){let inp=document.getElementById('chatInput'); if(!inp.value.trim()) return; let name=localStorage.getItem('jstv_name')||'Guest'; let d=document.createElement('div'); d.innerHTML='<b>'+name+':</b> '+inp.value; document.getElementById('chatMsgs').appendChild(d); inp.value=''; document.getElementById('chatMsgs').scrollTop=9999;}
         </script></body></html>
         """.trimIndent()
-        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL("https://jsomi.local/", html, "text/html", "UTF-8", null)
     }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
