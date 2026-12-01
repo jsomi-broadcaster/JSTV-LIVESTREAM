@@ -1,5 +1,7 @@
 package com.jsomi.jstv
 
+import android.net.Uri
+import android.webkit.ValueCallback
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -26,8 +28,20 @@ class MainActivity : ComponentActivity() {
         webView.settings.allowContentAccess = true
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) { request.grant(request.resources) }
+    override fun onPermissionRequest(request: PermissionRequest) {
+        runOnUiThread { 
+            request.grant(request.resources) 
         }
+    }
+    override fun onShowFileChooser(
+        webView: WebView?,
+        filePathCallback: ValueCallback<Array<Uri>>?,
+        fileChooserParams: FileChooserParams?
+    ): Boolean {
+        filePathCallback?.onReceiveValue(null)
+        return true
+    }
+}
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) permissionLauncher.launch(perms)
 
