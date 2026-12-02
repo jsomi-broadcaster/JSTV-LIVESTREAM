@@ -8,9 +8,9 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.pedro.common.ConnectChecker
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
-import com.pedro.library.utils.ConnectChecker
 
 class MainActivity : ComponentActivity(), ConnectChecker {
 
@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         statusText.text = "CONNECTING TO: $dest ..."
     }
 
+    override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() {
         runOnUiThread {
             statusText.text = "✅ REAL LIVE - ON AIR"
