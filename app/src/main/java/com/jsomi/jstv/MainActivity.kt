@@ -8,11 +8,11 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.pedro.library.rtmp.RtmpCamera2
-import com.pedro.library.rtmp.utils.ConnectCheckerRtmp
-import com.pedro.library.view.OpenGlView
+import com.pedro.encoder.input.gl.view.OpenGlView
+import com.pedro.encoder.rtmp.RtmpCamera2
+import com.pedro.encoder.utils.ConnectChecker
 
-class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
+class MainActivity : ComponentActivity(), ConnectChecker {
 
     private lateinit var openGlView: OpenGlView
     private lateinit var rtmpCamera: RtmpCamera2
@@ -115,27 +115,27 @@ class MainActivity : ComponentActivity(), ConnectCheckerRtmp {
         statusText.text = "CONNECTING TO: $dest ..."
     }
 
-    override fun onConnectionSuccessRtmp() {
+    override fun onConnectionSuccess() {
         runOnUiThread {
             statusText.text = "✅ REAL LIVE - ON AIR"
             Toast.makeText(this, "REAL LIVE! Check YouTube / Facebook now", Toast.LENGTH_LONG).show()
         }
     }
-    override fun onConnectionFailedRtmp(reason: String) {
+    override fun onConnectionFailed(reason: String) {
         runOnUiThread {
             isLive = false
             statusText.text = "❌ FAILED: $reason"
             Toast.makeText(this, "Failed: $reason", Toast.LENGTH_LONG).show()
         }
     }
-    override fun onNewBitrateRtmp(bitrate: Long) {}
-    override fun onDisconnectRtmp() {
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() {
         runOnUiThread { statusText.text = "Disconnected"; isLive = false }
     }
-    override fun onAuthErrorRtmp() {
+    override fun onAuthError() {
         runOnUiThread { statusText.text = "❌ AUTH ERROR - Wrong Stream Key"; isLive = false }
     }
-    override fun onAuthSuccessRtmp() {}
+    override fun onAuthSuccess() {}
 
     override fun onDestroy() {
         super.onDestroy()
