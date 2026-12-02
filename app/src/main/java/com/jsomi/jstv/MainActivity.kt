@@ -1,5 +1,4 @@
-// FILE: MainActivity.kt - FINAL - NO LOCKS
-// JSTV FINAL RTMP - Old WebView Camera REMOVED, Only RTMP Camera, No Locks, No Rotation Fix
+
 package com.jsomi.jstv
 
 import android.Manifest
