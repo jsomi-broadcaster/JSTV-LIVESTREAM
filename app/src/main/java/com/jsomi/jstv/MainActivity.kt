@@ -1,8 +1,8 @@
-
 package com.jsomi.jstv
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -33,11 +33,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this)
 
-        // 1. RTMP CAMERA - BOTTOM LAYER - ONLY CAMERA IN APP
         openGlView = OpenGlView(this)
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // 2. WEBVIEW - TOP LAYER - TRANSPARENT SO RTMP SHOWS THROUGH ON LIVE PAGE
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -58,7 +56,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             tryInitRtmp()
         }
 
-        // --- V1-V8 HTML - OLD WEBCAM REMOVED, BODY TRANSPARENT FOR RTMP ---
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV FINAL RTMP</title>
         <style>*{box-sizing:border-box;margin:0}body{background:transparent;color:#fff;font-family:Arial;overflow-x:hidden}
@@ -124,17 +121,54 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
+    // --- FIX 1: Apply correct size + rotation for current orientation ---
+    private fun applyOrientation() {
+        val cam = rtmpCamera ?: return
+        try {
+            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (isLandscape) {
+                cam.setVideoResolution(1280, 720)
+                cam.setOrientation(0)
+            } else {
+                cam.setVideoResolution(720, 1280)
+                cam.setOrientation(90)
+            }
+        } catch (e: Exception) {}
+    }
+
     private fun tryInitRtmp() {
         if (rtmpReady) return
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             rtmpCamera = RtmpCamera2(openGlView, this)
+            applyOrientation()
             rtmpCamera?.startPreview()
             rtmpReady = true
         } catch (e: Exception) {
             rtmpReady = false
         }
+    }
+
+    // --- FIX 2: Restart preview if it died, keep orientation correct ---
+    override fun onResume() {
+        super.onResume()
+        if (!rtmpReady) {
+            tryInitRtmp()
+        } else {
+            try { applyOrientation(); rtmpCamera?.startPreview() } catch (e: Exception) {}
+        }
+    }
+
+    // --- FIX 3: On rotate, stop, fix size/orientation, start again ---
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        try { applyOrientation() } catch (e: Exception) {}
+        // Small delay so GL surface is ready again after rotate
+        openGlView.postDelayed({
+            try { rtmpCamera?.startPreview() } catch (e: Exception) {}
+        }, 300)
     }
 
     inner class JsBridge {
@@ -154,6 +188,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"
                 else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return }
             }
+            applyOrientation()
             if (!cam.isStreaming) cam.startStream(url)
             isLive = true
             Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
