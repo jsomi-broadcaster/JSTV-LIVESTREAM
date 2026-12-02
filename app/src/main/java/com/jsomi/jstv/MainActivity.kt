@@ -8,9 +8,9 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.pedro.encoder.input.gl.view.OpenGlView
-import com.pedro.encoder.rtmp.RtmpCamera2
-import com.pedro.encoder.utils.ConnectChecker
+import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.view.OpenGlView
+import com.pedro.library.utils.ConnectChecker
 
 class MainActivity : ComponentActivity(), ConnectChecker {
 
