@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -31,9 +32,8 @@ android {
     buildFeatures {
         compose = true
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
+    // DELETED: composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+    // That old line was the breaker. The new plugin above replaces it.
 }
 
 dependencies {
