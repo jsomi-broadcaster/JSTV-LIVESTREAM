@@ -18,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.library.base.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity(), ConnectChecker, SurfaceHolder.Callback
     private var previewStarted = false
     private var retryCount = 0
     private var surfaceReady = false
+    private var currentFacing = CameraHelper.Facing.BACK
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { startCameraPreview() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -207,9 +209,7 @@ class MainActivity : ComponentActivity(), ConnectChecker, SurfaceHolder.Callback
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             val cam = rtmpCamera ?: return
             if (cam.isOnPreview) { previewStarted = true; return }
-            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val rot = if (isLand) 0 else 90
-            cam.startPreview(1280, 720, rot)
+            cam.startPreview(currentFacing, 1280, 720)
             previewStarted = true; retryCount = 0
         } catch (e: Exception) {
             previewStarted = false
@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity(), ConnectChecker, SurfaceHolder.Callback
     inner class JsBridge {
         @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { restartPreview() } }
     }
     // FIX 3: prepare encoders ONLY right before startStream
