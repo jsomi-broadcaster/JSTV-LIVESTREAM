@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.View
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -30,12 +31,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { openGlView.postDelayed({ tryInitRtmp() }, 500) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // NEVER SLEEP - camera stays open
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         val root = FrameLayout(this)
         openGlView = OpenGlView(this)
+        openGlView.keepScreenOn = true
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         webView.settings.javaScriptEnabled = true
@@ -139,10 +145,74 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
-    private fun fixCameraSizeOnce() { if (previewStarted) return; val metrics = DisplayMetrics(); windowManager.defaultDisplay.getMetrics(metrics); val sw = metrics.widthPixels; val sh = metrics.heightPixels; val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE; val params = openGlView.layoutParams as FrameLayout.LayoutParams; if (isLandscape) { params.width = (sh * 16 / 9); params.height = sh } else { params.width = sw; params.height = (sw * 16 / 9) }; params.gravity = android.view.Gravity.CENTER; openGlView.layoutParams = params }
-    private fun tryInitRtmp() { if (previewStarted) return; try { if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return; if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return; fixCameraSizeOnce(); if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this); rtmpCamera?.startPreview(); previewStarted = true; rtmpReady = true } catch (e: Exception) { previewStarted = false; rtmpReady = false; Toast.makeText(this, "Camera retry: ${e.message}", Toast.LENGTH_SHORT).show(); openGlView.postDelayed({ tryInitRtmp() }, 800) } }
-    override fun onResume() { super.onResume(); if (!previewStarted) tryInitRtmp() }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig) }
+
+    // --- CAMERA SIZE: Portrait 9:16 / Landscape 16:9 - COVER, never small ---
+    private fun fixCameraSize() {
+        val metrics = DisplayMetrics()
+        windowManager.defaultDisplay.getMetrics(metrics)
+        val sw = metrics.widthPixels
+        val sh = metrics.heightPixels
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val params = openGlView.layoutParams as FrameLayout.LayoutParams
+        if (isLandscape) {
+            var w = (sh * 16 / 9); var h = sh
+            if (w < sw) { w = sw; h = (sw * 9 / 16) }
+            params.width = w; params.height = h
+        } else {
+            var w = sw; var h = (sw * 16 / 9)
+            if (h < sh) { h = sh; w = (sh * 9 / 16) }
+            params.width = w; params.height = h
+        }
+        params.gravity = android.view.Gravity.CENTER
+        openGlView.layoutParams = params
+        openGlView.requestLayout()
+    }
+
+    // --- CAMERA OPENS + NEVER SLEEPS ---
+    private fun tryInitRtmp() {
+        if (previewStarted && rtmpCamera != null) return
+        try {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+            // Keep awake every time we try to open camera
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            openGlView.keepScreenOn = true
+            fixCameraSize()
+            if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this)
+            rtmpCamera?.startPreview()
+            previewStarted = true
+            rtmpReady = true
+        } catch (e: Exception) {
+            previewStarted = false; rtmpReady = false
+            // Retry until it opens - never give up
+            openGlView.postDelayed({ tryInitRtmp() }, 800)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // NEVER SLEEP on resume
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        openGlView.keepScreenOn = true
+        // If camera closed, open it again
+        if (!previewStarted) tryInitRtmp() else { fixCameraSize() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // DO NOT stopPreview here - that was closing camera when screen blinked
+        // Camera stays alive, screen stays awake via FLAG_KEEP_SCREEN_ON
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // ONLY resize - DO NOT stopPreview
+        fixCameraSize()
+        if (!previewStarted) {
+            try { rtmpCamera?.startPreview(); previewStarted = true } catch (e: Exception) { openGlView.postDelayed({ tryInitRtmp() }, 300) }
+        }
+    }
+
     inner class JsBridge { @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }; @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }; @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } } }
     private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) { if (isLive) return; try { if (!previewStarted) tryInitRtmp(); val cam = rtmpCamera; if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }; val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }; if (!cam.isStreaming) cam.startStream(url); isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } catch (e: Exception) { Toast.makeText(this, "Stream failed: ${e.message}", Toast.LENGTH_LONG).show() } }
     private fun stopRealStream() { try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}; isLive = false }
