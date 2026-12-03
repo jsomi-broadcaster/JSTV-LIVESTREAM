@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -20,14 +21,15 @@ import com.pedro.common.ConnectChecker
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 
-class MainActivity : ComponentActivity(), ConnectChecker {
+class MainActivity : ComponentActivity(), ConnectChecker, SurfaceHolder.Callback {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
     private var isLive = false
     private var previewStarted = false
     private var retryCount = 0
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { openGlView.postDelayed({ tryInitRtmp() }, 500) }
+    private var surfaceReady = false
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { startCameraPreview() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -38,7 +40,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
-        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
@@ -49,8 +50,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JsBridge(), "Android")
+        // FIX 2: Create RtmpCamera2 ONCE
+        rtmpCamera = RtmpCamera2(openGlView, this)
+        // FIX 1: Surface lifecycle - no postDelayed
+        openGlView.holder.addCallback(this)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.postDelayed({ tryInitRtmp() }, 800) }
+        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) }
+        // If perms already granted, surfaceCreated will start preview when surface is ready
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV STUDIO</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
@@ -127,8 +133,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
         const ovNames={'ovLogo':'Logo','ovTitle':'Title / Lower Third','ovHeading':'Heading','ovScroll':'Scrolling Text','ovFile':'File Overlay'};
-        function addToScreen(id){let el=document.getElementById(id); el.style.display=(id==='ovLogo'?'flex':'block'); selectOv(id); updateOnScreenList(); closeStudio();}
-        function closeStudio(){document.getElementById('studioPage').style.display='none'; setTimeout(function(){ if(window.Android) Android.restartPreview(); }, 300);}
+        function addToScreen(id){let el=document.getElementById(id); el.style.display=(id==='ovLogo'?'flex':'block'); selectOv(id); updateOnScreenList(); document.getElementById('studioPage').style.display='none';}
+        function closeStudio(){document.getElementById('studioPage').style.display='none';}
         function removeFromScreen(id){document.getElementById(id).style.display='none'; updateOnScreenList();}
         function clearAllOverlays(){['ovLogo','ovTitle','ovHeading','ovScroll','ovFile'].forEach(id=>document.getElementById(id).style.display='none'); updateOnScreenList();}
         function updateOnScreenList(){let list=document.getElementById('onScreenList'); let on=[]; for(let id in ovNames){let el=document.getElementById(id); if(el.style.display!=='none'&&el.style.display!==''){on.push(id);}} if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p>'; return;} list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>✅ '+ovNames[id]+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove From Screen</button></div>').join('');}
@@ -175,67 +181,89 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
-    private fun tryInitRtmp() {
-        if (previewStarted && rtmpCamera != null) return
+    // FIX 1: Surface lifecycle
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        surfaceReady = true
+        startCameraPreview()
+    }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        // Rotation/size handled in onConfigurationChanged
+    }
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceReady = false
         try {
+            if (rtmpCamera?.isStreaming == true) { rtmpCamera?.stopStream(); isLive = false }
+        } catch (e: Exception) {}
+        try {
+            if (rtmpCamera?.isOnPreview == true) { rtmpCamera?.stopPreview() }
+        } catch (e: Exception) {}
+        previewStarted = false
+    }
+    // FIX 2 + 3: Reuse same instance, preview only - no prepareVideo here
+    private fun startCameraPreview() {
+        try {
+            if (!surfaceReady) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-            rtmpCamera = null
-            rtmpCamera = RtmpCamera2(openGlView, this)
+            val cam = rtmpCamera ?: return
+            if (cam.isOnPreview) { previewStarted = true; return }
             val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val rot = if (isLand) 0 else 90
-            rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
-            rtmpCamera?.prepareAudio()
-            rtmpCamera?.startPreview()
+            cam.startPreview(1280, 720, rot)
             previewStarted = true; retryCount = 0
         } catch (e: Exception) {
-            previewStarted = false; rtmpCamera = null
-            if (retryCount < 3) { retryCount++; openGlView.postDelayed({ tryInitRtmp() }, 800) }
+            previewStarted = false
+            if (retryCount < 3) { retryCount++; openGlView.postDelayed({ startCameraPreview() }, 800) }
         }
     }
     private fun restartPreview() {
         try {
-            if (rtmpCamera == null) { previewStarted = false; tryInitRtmp(); return }
             if (isLive) return
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-            previewStarted = false
-            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val rot = if (isLand) 0 else 90
-            rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
-            rtmpCamera?.prepareAudio()
-            rtmpCamera?.startPreview()
-            previewStarted = true
+            // Do NOT re-create camera, do NOT prepareVideo - just restart preview on same instance
+            if (rtmpCamera?.isOnPreview == true) return
+            startCameraPreview()
         } catch (e: Exception) { previewStarted = false }
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isLive) return
+        try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
         previewStarted = false
-        openGlView.postDelayed({ tryInitRtmp() }, 300)
+        openGlView.postDelayed({ startCameraPreview() }, 300)
     }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!previewStarted || rtmpCamera == null) { previewStarted = false; tryInitRtmp() } }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); startCameraPreview() }
     inner class JsBridge {
         @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { restartPreview() } }
     }
+    // FIX 3: prepare encoders ONLY right before startStream
     private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
         if (isLive) return
         try {
-            if (!previewStarted) tryInitRtmp()
             val cam = rtmpCamera
             if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }
             val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
-            if (!cam.isStreaming) cam.startStream(url)
-            isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
+            if (cam.isStreaming) return
+            // Ensure preview is running - if not, start it first, encoders are prepared below
+            if (!cam.isOnPreview) { startCameraPreview() }
+            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val rot = if (isLand) 0 else 90
+            val audioOk = cam.prepareAudio()
+            val videoOk = cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
+            if (audioOk && videoOk) {
+                if (!cam.isStreaming) cam.startStream(url)
+                isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Error preparing encoders", Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) { Toast.makeText(this, "Stream failed: ${e.message}", Toast.LENGTH_LONG).show() }
     }
     private fun stopRealStream() {
         try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
         isLive = false
-        openGlView.postDelayed({ restartPreview() }, 500)
+        openGlView.postDelayed({ startCameraPreview() }, 500)
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
@@ -244,6 +272,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDisconnect() { runOnUiThread { isLive = false } }
     override fun onAuthError() { runOnUiThread { Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); isLive = false } }
     override fun onAuthSuccess() {}
-    override fun onDestroy() { super.onDestroy(); try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}; try { rtmpCamera?.stopPreview() } catch (e: Exception) {}; previewStarted = false }
+    override fun onDestroy() { super.onDestroy(); try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; previewStarted = false }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
