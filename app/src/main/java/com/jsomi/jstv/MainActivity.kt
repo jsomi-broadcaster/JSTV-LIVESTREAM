@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -26,18 +27,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var rtmpReady = false
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        tryInitRtmp()
+        // Wait for GL surface to be ready, then start real camera
+        openGlView.postDelayed({ tryInitRtmp() }, 500)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this)
 
+        // BOTTOM = REAL CAMERA
         openGlView = OpenGlView(this)
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
+        // TOP = WEBVIEW - MUST BE TRULY TRANSPARENT OR IT PAINTS BLACK OVER CAMERA
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
 
@@ -53,12 +58,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
             permissionLauncher.launch(perms)
         } else {
-            tryInitRtmp()
+            // DO NOT start camera immediately - GL surface not ready yet = black
+            openGlView.postDelayed({ tryInitRtmp() }, 800)
         }
 
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV FINAL RTMP</title>
-        <style>*{box-sizing:border-box;margin:0}body{background:transparent;color:#fff;font-family:Arial;overflow-x:hidden}
+        <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
         #p4{background:transparent !important}
         .logo{width:90px;height:90px;background:gold;border-radius:50%;margin:30px auto 10px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#000;font-weight:bold}
@@ -97,7 +103,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><div class="row">Use live status indicator <span style="color:yellow">ON</span></div><div class="row">Save video after streaming <span>OFF</span></div><div class="row">Flip front camera <span>OFF</span></div><div class="row">Camera Pro <span>></span></div><div class="row">Camera Chroma Key <span>></span></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
         <div id="settingsPage" class="overlay2"><h2 style="text-align:center">Settings <span style="float:right" onclick="document.getElementById('settingsPage').style.display='none'">X</span></h2><div class="card" style="text-align:center"><b>JSTV FREE - All Features Unlocked</b><br><small style="color:#aaa">No subscription needed</small><div style="background:gold;color:#000;padding:12px;border-radius:20px;margin-top:10px;font-weight:bold">JSTV FREE VERSION</div></div><div class="row">Stream destinations <span>></span></div><div class="row">Remove JSTV Watermark <span>ON</span></div><div class="row">Screen resolution <span>720P ></span></div><div class="row">App version <span>8.0.0 FINAL</span></div><button class="btn" onclick="document.getElementById('settingsPage').style.display='none'">Close Settings</button></div>
         <div id="studioPage" class="overlay"><h2>My Studio</h2><div style="display:flex;gap:12px;margin-top:14px"><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;padding:8px">Jehovah Shammah TV</div><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center">Text Here</div></div><div class="card"><b>V8 Studio Extras</b><br>Lower Thirds | Overlays | Background Music | Bible Verse Ticker</div><button class="btn" style="margin-top:20px" onclick="document.getElementById('studioPage').style.display='none'">Close Studio</button></div>
-        <div id="channelsPage" class="overlay2"><h2>My channels</h2><div class="card" style="display:flex;justify-content:space-between"><div><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div class="card" style="display:flex;justify-content:space-between"><div><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div style="background:#1a2a1a;border:1px solid #00ff88;border-radius:12px;padding:12px;text-align:center"><b style="color:#00ff88">JSTV Multistream FREE</b><br><small>Max 6 channels</small></div><h3 style="margin-top:14px">Custom RTMP Keys - REAL STREAM</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>TikTok Key</label><input id="tkKeyInput" placeholder="Paste TikTok RTMP Key"><button class="big" onclick="goLiveAll()">GO LIVE TO ALL - FREE</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
+        <div id="channelsPage" class="overlay2"><h2>My channels</h2><div class="card" style="display:flex;justify-content:space-between"><div><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div class="card" style="display:flex;justify-content:space-between"><div><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div style="background:#1a2a1a;border:1px solid #00ff88;border-radius:12px;padding:12px;text-align:center"><b style="color:#00ff88">JSTV Multistream FREE</b><br><small>Max 6 channels</small></div><h3 style="margin-top:14px">Custom RTMP Keys - REAL STREAM</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>TikTok Key</label><input id="tkKeyInput" placeholder="Paste TikTok RTMP Key"><label>Restream / Multistream Key (for ALL destinations)</label><input id="restreamKeyInput" placeholder="Paste Restream RTMP Key - sends to ALL"><button class="big" onclick="goLiveAll()">GO LIVE TO ALL - FREE</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
         <div id="connectPage" class="overlay"><h2>CONNECT - V8</h2><div class="card" style="text-align:center"><p style="font-size:60px">📷</p><b>Scan QR to Connect PC Studio</b><br><small style="color:#aaa">Point PC camera at your phone QR</small><div style="background:#fff;color:#000;padding:20px;border-radius:12px;margin:12px 0;font-weight:bold">JSTV-CONNECT-2026</div></div><div class="card"><b>Desktop Studio Link</b><br>jstv-studio.local/connect</div><button class="btn" onclick="document.getElementById('connectPage').style.display='none'">Close Connect</button></div>
         <script>
         function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
@@ -107,8 +113,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function setAvatar(a){document.getElementById('avatarPreview').innerText=a;}
         let mode='live', isLive=false;
         function setMode(m){mode=m; document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on')); let btn=document.getElementById('mainBtn'); if(m==='live'){document.getElementById('tLive').classList.add('on'); btn.innerText=isLive?'STOP LIVE':'Ready';} if(m==='video'){document.getElementById('tVideo').classList.add('on'); btn.innerHTML='REC';} if(m==='photo'){document.getElementById('tPhoto').classList.add('on'); btn.innerHTML='PHOTO';} if(m==='connect'){document.getElementById('tConnect').classList.add('on'); document.getElementById('connectPage').style.display='block';}}
-        function mainAction(){if(mode==='live'){ if(!isLive){ let yt=document.getElementById('ytKeyInput').value; let fb=document.getElementById('fbKeyInput').value; if(!yt && !fb){ alert('Paste YouTube or Facebook Key in TV > Channels first'); openChannels(); return; } if(window.Android) Android.startLive(yt, fb); isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='STOP LIVE'; } else { if(window.Android) Android.stopLive(); isLive=false; document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready'; } } if(mode==='video')alert('VIDEO Recording Started - V8'); if(mode==='photo')alert('PHOTO Taken - V8');}
-        function goLiveAll(){ let yt=document.getElementById('ytKeyInput').value; let fb=document.getElementById('fbKeyInput').value; if(!yt && !fb){ alert('Paste a Stream Key first'); return; } if(window.Android) Android.startLive(yt, fb); isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('channelsPage').style.display='none'; document.getElementById('mainBtn').innerText='STOP LIVE'; alert('JSTV REAL RTMP STARTED - Check YouTube / Facebook'); }
+        function mainAction(){if(mode==='live'){ if(!isLive){ let yt=document.getElementById('ytKeyInput').value; let fb=document.getElementById('fbKeyInput').value; let rs=document.getElementById('restreamKeyInput').value; if(!yt && !fb && !rs){ alert('Paste YouTube or Facebook Key in TV > Channels first'); openChannels(); return; } if(window.Android) Android.startLive(yt, fb, rs); isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='STOP LIVE'; } else { if(window.Android) Android.stopLive(); isLive=false; document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready'; } } if(mode==='video')alert('VIDEO Recording Started - V8'); if(mode==='photo')alert('PHOTO Taken - V8');}
+        function goLiveAll(){ let yt=document.getElementById('ytKeyInput').value; let fb=document.getElementById('fbKeyInput').value; let rs=document.getElementById('restreamKeyInput').value; if(!yt && !fb && !rs){ alert('Paste a Stream Key first'); return; } if(window.Android) Android.startLive(yt, fb, rs); isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('channelsPage').style.display='none'; document.getElementById('mainBtn').innerText='STOP LIVE'; alert('JSTV REAL RTMP STARTED - Check YouTube / Facebook'); }
         function openQuick(){document.getElementById('quickPanel').style.display='block';}
         function openSettings(){document.getElementById('settingsPage').style.display='block';}
         function openStudio(){document.getElementById('studioPage').style.display='block';}
@@ -121,18 +127,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
-    // --- FIX 1: Apply correct size + rotation for current orientation ---
     private fun applyOrientation() {
         val cam = rtmpCamera ?: return
         try {
             val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            if (isLandscape) {
-                cam.setVideoResolution(1280, 720)
-                cam.setOrientation(0)
-            } else {
-                cam.setVideoResolution(720, 1280)
-                cam.setOrientation(90)
-            }
+            if (isLandscape) { cam.setVideoResolution(1280, 720); cam.setOrientation(0) }
+            else { cam.setVideoResolution(720, 1280); cam.setOrientation(90) }
         } catch (e: Exception) {}
     }
 
@@ -141,49 +141,51 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-            rtmpCamera = RtmpCamera2(openGlView, this)
+            if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this)
             applyOrientation()
             rtmpCamera?.startPreview()
-            rtmpReady = true
+            // ONLY mark ready if preview REALLY started - this was the black bug
+            if (rtmpCamera?.isPreviewStarted == true) {
+                rtmpReady = true
+            } else {
+                rtmpReady = false
+                openGlView.postDelayed({ tryInitRtmp() }, 800)
+            }
         } catch (e: Exception) {
             rtmpReady = false
+            Toast.makeText(this, "Camera retry: ${e.message}", Toast.LENGTH_SHORT).show()
+            openGlView.postDelayed({ tryInitRtmp() }, 800)
         }
     }
 
-    // --- FIX 2: Restart preview if it died, keep orientation correct ---
     override fun onResume() {
         super.onResume()
-        if (!rtmpReady) {
-            tryInitRtmp()
-        } else {
-            try { applyOrientation(); rtmpCamera?.startPreview() } catch (e: Exception) {}
-        }
+        if (!rtmpReady) tryInitRtmp()
+        else { try { applyOrientation(); rtmpCamera?.startPreview() } catch (e: Exception) {} }
     }
 
-    // --- FIX 3: On rotate, stop, fix size/orientation, start again ---
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
         try { applyOrientation() } catch (e: Exception) {}
-        // Small delay so GL surface is ready again after rotate
-        openGlView.postDelayed({
-            try { rtmpCamera?.startPreview() } catch (e: Exception) {}
-        }, 300)
+        openGlView.postDelayed({ try { rtmpCamera?.startPreview() } catch (e: Exception) {} }, 300)
     }
 
     inner class JsBridge {
-        @JavascriptInterface fun startLive(ytKey: String, fbKey: String) { runOnUiThread { startRealStream(ytKey, fbKey) } }
+        @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
     }
 
-    private fun startRealStream(ytKey: String, fbKey: String) {
+    private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
         if (isLive) return
         try {
             if (!rtmpReady) tryInitRtmp()
             val cam = rtmpCamera
             if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }
+            // REAL MULTI-DESTINATION: Restream key first = 1 REAL stream fans out to ALL platforms
             val url = when {
+                restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"
                 ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"
                 fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"
                 else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return }
