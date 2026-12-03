@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var isLive = false
     private var rtmpReady = false
     private var previewStarted = false
+    private var retryCount = 0
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { openGlView.postDelayed({ tryInitRtmp() }, 500) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +39,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // FIX 2 - SEARCH: HARDWARE WebView over OpenGlView = black. SOFTWARE lets camera show.
+        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
@@ -143,7 +145,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
-    // FIXED CAMERA - DO NOT RE-USE OLD CAMERA
+    // FIXED CAMERA - YOUR ORIENTATION, WITH SEARCH FIXES
     private fun tryInitRtmp() {
         if (previewStarted && rtmpCamera != null) return
         try {
@@ -154,16 +156,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             rtmpCamera = RtmpCamera2(openGlView, this)
             val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val rot = if (isLand) 0 else 90
-            rtmpCamera?.prepareVideo(1280, 720, 30, 2500, rot)
+            // FIX 1: Was prepareVideo(1280,720,30,2500,rot) = 5 params, 2500 bps = dies
+            // Now: 6 params, 2500*1024 bps, iFrame=2, rotation=rot - YOUR orientation kept
+            rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
             rtmpCamera?.prepareAudio()
             rtmpCamera?.startPreview()
-            previewStarted = true; rtmpReady = true
+            previewStarted = true; rtmpReady = true; retryCount = 0
         } catch (e: Exception) {
             previewStarted = false; rtmpReady = false; rtmpCamera = null
-            openGlView.postDelayed({ tryInitRtmp() }, 800)
+            // FIX 3: Was infinite retry. Now max 3 retries, then stop.
+            if (retryCount < 3) { retryCount++; openGlView.postDelayed({ tryInitRtmp() }, 800) }
         }
     }
-    // FIXED ROTATE - rebuild with NEW camera, don't kill live
+    // YOUR ORIENTATION - KEPT AS YOU WROTE IT
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isLive) return
