@@ -143,19 +143,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
-    // ONLY CAMERA PART CHANGED - STUDIO NOT TOUCHED
+    // FIXED CAMERA - DO NOT RE-USE OLD CAMERA
     private fun tryInitRtmp() {
         if (previewStarted && rtmpCamera != null) return
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-            if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this)
-            // AUTO SIZE - Portrait = 720x1280, Landscape = 1280x720, Full Screen
+            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+            rtmpCamera = null
+            rtmpCamera = RtmpCamera2(openGlView, this)
             val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val w = if (isLand) 1280 else 720
-            val h = if (isLand) 720 else 1280
             val rot = if (isLand) 0 else 90
-            rtmpCamera?.prepareVideo(w, h, 30, 2500, rot)
+            rtmpCamera?.prepareVideo(1280, 720, 30, 2500, rot)
             rtmpCamera?.prepareAudio()
             rtmpCamera?.startPreview()
             previewStarted = true; rtmpReady = true
@@ -164,13 +163,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             openGlView.postDelayed({ tryInitRtmp() }, 800)
         }
     }
-    // On rotate, fix size WITHOUT killing camera, WITHOUT touching Studio
+    // FIXED ROTATE - rebuild with NEW camera, don't kill live
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isLive) return
-        try { if (previewStarted) rtmpCamera?.stopPreview() } catch (e: Exception) {}
         previewStarted = false
-        tryInitRtmp()
+        openGlView.postDelayed({ tryInitRtmp() }, 300)
     }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!previewStarted || rtmpCamera == null) { previewStarted = false; tryInitRtmp() } }
     override fun onPause() { super.onPause() }
