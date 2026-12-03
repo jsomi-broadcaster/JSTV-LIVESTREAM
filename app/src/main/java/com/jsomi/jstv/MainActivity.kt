@@ -178,7 +178,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     private fun startCameraPreview() {
-        try { if (!hasPermissions()) return; val cam = rtmpCamera ?: return; if (!cam.isOnPreview) { cam.startPreview(currentFacing, 1280, 720) } } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
+        try {
+            if (!hasPermissions()) return
+            val cam = rtmpCamera ?: return
+            if (cam.isOnPreview) return
+            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val rot = if (isLand) 0 else 90
+            cam.startPreview(currentFacing, 1280, 720, rot)
+        } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
+    }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isLive) return
+        try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
