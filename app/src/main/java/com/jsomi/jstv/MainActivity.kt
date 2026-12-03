@@ -27,7 +27,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var rtmpReady = false
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        // Wait for GL surface to be ready, then start real camera
         openGlView.postDelayed({ tryInitRtmp() }, 500)
     }
 
@@ -35,11 +34,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this)
 
-        // BOTTOM = REAL CAMERA
         openGlView = OpenGlView(this)
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // TOP = WEBVIEW - MUST BE TRULY TRANSPARENT OR IT PAINTS BLACK OVER CAMERA
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -58,7 +55,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
             permissionLauncher.launch(perms)
         } else {
-            // DO NOT start camera immediately - GL surface not ready yet = black
             openGlView.postDelayed({ tryInitRtmp() }, 800)
         }
 
@@ -127,30 +123,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
-    private fun applyOrientation() {
-        val cam = rtmpCamera ?: return
-        try {
-            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            if (isLandscape) { cam.setVideoResolution(1280, 720); cam.setOrientation(0) }
-            else { cam.setVideoResolution(720, 1280); cam.setOrientation(90) }
-        } catch (e: Exception) {}
-    }
-
     private fun tryInitRtmp() {
         if (rtmpReady) return
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this)
-            applyOrientation()
+            // Pedro handles orientation + resolution itself - NO setVideoResolution / setOrientation in your version
             rtmpCamera?.startPreview()
-            // ONLY mark ready if preview REALLY started - this was the black bug
-            if (rtmpCamera?.isPreviewStarted == true) {
-                rtmpReady = true
-            } else {
-                rtmpReady = false
-                openGlView.postDelayed({ tryInitRtmp() }, 800)
-            }
+            rtmpReady = true
         } catch (e: Exception) {
             rtmpReady = false
             Toast.makeText(this, "Camera retry: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -161,13 +142,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onResume() {
         super.onResume()
         if (!rtmpReady) tryInitRtmp()
-        else { try { applyOrientation(); rtmpCamera?.startPreview() } catch (e: Exception) {} }
+        else { try { rtmpCamera?.startPreview() } catch (e: Exception) {} }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // Rotate: Pedro recreates GL surface, so restart preview - no fake orientation calls
         try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-        try { applyOrientation() } catch (e: Exception) {}
         openGlView.postDelayed({ try { rtmpCamera?.startPreview() } catch (e: Exception) {} }, 300)
     }
 
@@ -183,14 +164,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (!rtmpReady) tryInitRtmp()
             val cam = rtmpCamera
             if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }
-            // REAL MULTI-DESTINATION: Restream key first = 1 REAL stream fans out to ALL platforms
             val url = when {
                 restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"
                 ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"
                 fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"
                 else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return }
             }
-            applyOrientation()
             if (!cam.isStreaming) cam.startStream(url)
             isLive = true
             Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
