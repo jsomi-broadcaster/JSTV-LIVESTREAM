@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.util.DisplayMetrics
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -84,21 +85,26 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         #liveBadge{display:none;position:fixed;top:70px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:20}
         #vtuberBox{display:none;position:fixed;bottom:180px;left:50%;transform:translateX(-50%);background:#222;border-radius:16px;padding:14px;text-align:center;z-index:25;width:260px}
         #camNote{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:20px;font-size:12px;z-index:5}
+        .studio-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+        .studio-item{background:#222;border-radius:14px;padding:16px;text-align:center}
+        .studio-item.on{border:2px solid gold}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><p style="text-align:center;color:gold;margin-top:10px">V1-V8 FINAL - REAL RTMP ONLY</p><button class="btn" onclick="show('p2')">START</button></div>
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p><b>3. Notifications</b><p style="color:#aaa">For live info</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
         <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name (for Chat)</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('addPlatforms')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
         <div id="addPlatforms" class="page"><h2>Add platforms</h2><p style="color:#aaa">Broadcast through JSTV by connecting a platform.</p><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px"><div class="card" style="text-align:center">Facebook<br><small style="color:yellow">Connected</small></div><div class="card" style="text-align:center">YouTube</div><div class="card" style="text-align:center">Twitch</div><div class="card" style="text-align:center">KICK</div><div class="card" style="text-align:center">Instagram</div><div class="card" style="text-align:center">TikTok</div></div><button class="big" onclick="show('p4')">Done - Go To Studio</button></div>
-        <div id="p4" class="page" style="padding:0"><div id="liveBadge">LIVE</div><div id="camNote">REAL RTMP CAMERA</div>
+        <div id="p4" class="page" style="padding:0"><div id="liveBadge">LIVE</div><div id="camNote">REAL CAMERA - 9:16 / 16:9</div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="toggleChat()">CHAT</div><div class="icon" style="background:#1a7a3a" onclick="openSettings()">A</div></div></div>
         <div id="chatBox"><b>Live Chat - V6</b><div id="chatMsgs"><div>Welcome to JSTV Live Chat!</div></div><div style="display:flex;gap:4px;margin-top:6px"><input id="chatInput" placeholder="Type message..." style="width:70%;padding:8px"><button onclick="sendChat()" style="width:28%;padding:8px;background:gold;border:0;border-radius:10px;font-weight:bold">SEND</button></div></div>
         <div id="vtuberBox"><h3>VTuber - V8</h3><p style="font-size:40px">🧑‍🎤</p><p>Avatar 1 - Pastor</p><div style="display:flex;gap:8px;justify-content:center;margin:8px 0"><button onclick="setAvatar('🧑‍🎤')" style="padding:10px;border-radius:10px">🧑‍🎤</button><button onclick="setAvatar('👩‍🎤')" style="padding:10px;border-radius:10px">👩‍🎤</button><button onclick="setAvatar('😇')" style="padding:10px;border-radius:10px">😇</button></div><p id="avatarPreview" style="font-size:50px">🧑‍🎤</p><button class="btn" onclick="document.getElementById('vtuberBox').style.display='none'">Use This Avatar</button></div>
+        <div id="lowerThird" style="display:none;position:fixed;bottom:220px;left:14px;background:rgba(0,0,0,.75);border-left:4px solid gold;padding:10px 14px;border-radius:8px;z-index:25"><b id="ltTitle" style="font-size:18px">Mtume Kevin Liyayi</b><br><span id="ltSub" style="color:gold;font-size:13px">Jehovah Shammah TV</span></div>
+        <div id="verseTicker" style="display:none;position:fixed;bottom:190px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;text-align:center;z-index:25;font-size:13px">📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35</div>
         <div class="source"><button id="sScreen" onclick="setSource('screen')">Screen</button><button id="sCamera" class="on" onclick="setSource('camera')">Camera</button><button id="sVtuber" onclick="setSource('vtuber')">VTuber</button></div>
         <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
         <div class="tabs"><button id="tConnect" onclick="setMode('connect')">CONNECT</button><button id="tLive" class="on" onclick="setMode('live')">LIVE</button><button id="tVideo" onclick="setMode('video')">VIDEO</button><button id="tPhoto" onclick="setMode('photo')">PHOTO</button></div></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><div class="row">Use live status indicator <span style="color:yellow">ON</span></div><div class="row">Save video after streaming <span>OFF</span></div><div class="row">Flip front camera <span>OFF</span></div><div class="row">Camera Pro <span>></span></div><div class="row">Camera Chroma Key <span>></span></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="settingsPage" class="overlay2"><h2 style="text-align:center">Settings <span style="float:right" onclick="document.getElementById('settingsPage').style.display='none'">X</span></h2><div class="card" style="text-align:center"><b>JSTV FREE - All Features Unlocked</b><br><small style="color:#aaa">No subscription needed</small><div style="background:gold;color:#000;padding:12px;border-radius:20px;margin-top:10px;font-weight:bold">JSTV FREE VERSION</div></div><div class="row">Stream destinations <span>></span></div><div class="row">Remove JSTV Watermark <span>ON</span></div><div class="row">Screen resolution <span>720P ></span></div><div class="row">App version <span>8.0.0 FINAL</span></div><button class="btn" onclick="document.getElementById('settingsPage').style.display='none'">Close Settings</button></div>
-        <div id="studioPage" class="overlay"><h2>My Studio</h2><div style="display:flex;gap:12px;margin-top:14px"><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;padding:8px">Jehovah Shammah TV</div><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center">Text Here</div></div><div class="card"><b>V8 Studio Extras</b><br>Lower Thirds | Overlays | Background Music | Bible Verse Ticker</div><button class="btn" style="margin-top:20px" onclick="document.getElementById('studioPage').style.display='none'">Close Studio</button></div>
+        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><div class="row">Use live status indicator <span style="color:yellow">ON</span></div><div class="row">Save video after streaming <span>OFF</span></div><div class="row">Flip front camera <span>OFF</span></div><div class="row">Camera Pro <span>></span></div><div class="row">Camera Chroma Key <span>></span></div><div class="row">Camera 16:9 / 9:16 <span style="color:gold">AUTO FULL</span></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
+        <div id="settingsPage" class="overlay2"><h2 style="text-align:center">Settings <span style="float:right" onclick="document.getElementById('settingsPage').style.display='none'">X</span></h2><div class="card" style="text-align:center"><b>JSTV FREE - All Features Unlocked</b><br><small style="color:#aaa">No subscription needed</small><div style="background:gold;color:#000;padding:12px;border-radius:20px;margin-top:10px;font-weight:bold">JSTV FREE VERSION</div></div><div class="row">Stream destinations <span>></span></div><div class="row">Remove JSTV Watermark <span>ON</span></div><div class="row">Screen resolution <span>720P - 16:9 / 9:16 ></span></div><div class="row">App version <span>8.0.0 FINAL</span></div><button class="btn" onclick="document.getElementById('settingsPage').style.display='none'">Close Settings</button></div>
+        <div id="studioPage" class="overlay"><h2>My Studio - RESTORED</h2><p style="color:#aaa">All your Studio work is back</p><div class="studio-grid"><div class="studio-item" onclick="toggleStudio(this,'lowerThird')">Lower Thirds<br><small>Pastor Name</small></div><div class="studio-item" onclick="toggleStudio(this,'verseTicker')">Bible Verse Ticker<br><small>Ezekiel 48:35</small></div><div class="studio-item">Overlays<br><small>JSTV Logo</small></div><div class="studio-item">Background Music<br><small>Worship</small></div><div class="studio-item">Chroma Key<br><small>Green Screen</small></div><div class="studio-item">Beauty / Filter<br><small>ON</small></div></div><div class="card"><b>V8 Studio Extras</b><br>Lower Thirds | Overlays | Background Music | Bible Verse Ticker | Chroma Key | Beauty Filter</div><div style="display:flex;gap:12px;margin-top:14px"><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;padding:8px">Jehovah Shammah TV</div><div style="width:130px;height:130px;background:#222;border-radius:14px;display:flex;align-items:center;justify-content:center">Text Here</div></div><button class="btn" style="margin-top:20px" onclick="document.getElementById('studioPage').style.display='none'">Close Studio</button></div>
         <div id="channelsPage" class="overlay2"><h2>My channels</h2><div class="card" style="display:flex;justify-content:space-between"><div><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div class="card" style="display:flex;justify-content:space-between"><div><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><button onclick="toggleCh(this)" style="width:52px;height:28px;border-radius:20px;border:0;background:#00ff88;font-weight:bold">ON</button></div><div style="background:#1a2a1a;border:1px solid #00ff88;border-radius:12px;padding:12px;text-align:center"><b style="color:#00ff88">JSTV Multistream FREE</b><br><small>Max 6 channels</small></div><h3 style="margin-top:14px">Custom RTMP Keys - REAL STREAM</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>TikTok Key</label><input id="tkKeyInput" placeholder="Paste TikTok RTMP Key"><label>Restream / Multistream Key (for ALL destinations)</label><input id="restreamKeyInput" placeholder="Paste Restream RTMP Key - sends to ALL"><button class="big" onclick="goLiveAll()">GO LIVE TO ALL - FREE</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
         <div id="connectPage" class="overlay"><h2>CONNECT - V8</h2><div class="card" style="text-align:center"><p style="font-size:60px">📷</p><b>Scan QR to Connect PC Studio</b><br><small style="color:#aaa">Point PC camera at your phone QR</small><div style="background:#fff;color:#000;padding:20px;border-radius:12px;margin:12px 0;font-weight:bold">JSTV-CONNECT-2026</div></div><div class="card"><b>Desktop Studio Link</b><br>jstv-studio.local/connect</div><button class="btn" onclick="document.getElementById('connectPage').style.display='none'">Close Connect</button></div>
         <script>
@@ -107,6 +113,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function flip(){ if(window.Android) Android.flipCamera(); }
         function setSource(s){document.querySelectorAll('.source button').forEach(b=>b.classList.remove('on')); if(s==='camera')document.getElementById('sCamera').classList.add('on'); if(s==='screen'){document.getElementById('sScreen').classList.add('on'); alert('Screen Share - V8 FREE - Select screen to share');} if(s==='vtuber'){document.getElementById('sVtuber').classList.add('on'); document.getElementById('vtuberBox').style.display='block';}}
         function setAvatar(a){document.getElementById('avatarPreview').innerText=a;}
+        function toggleStudio(el,id){el.classList.toggle('on'); let box=document.getElementById(id); if(box) box.style.display=box.style.display==='block'?'none':'block';}
         let mode='live', isLive=false;
         function setMode(m){mode=m; document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on')); let btn=document.getElementById('mainBtn'); if(m==='live'){document.getElementById('tLive').classList.add('on'); btn.innerText=isLive?'STOP LIVE':'Ready';} if(m==='video'){document.getElementById('tVideo').classList.add('on'); btn.innerHTML='REC';} if(m==='photo'){document.getElementById('tPhoto').classList.add('on'); btn.innerHTML='PHOTO';} if(m==='connect'){document.getElementById('tConnect').classList.add('on'); document.getElementById('connectPage').style.display='block';}}
         function mainAction(){if(mode==='live'){ if(!isLive){ let yt=document.getElementById('ytKeyInput').value; let fb=document.getElementById('fbKeyInput').value; let rs=document.getElementById('restreamKeyInput').value; if(!yt && !fb && !rs){ alert('Paste YouTube or Facebook Key in TV > Channels first'); openChannels(); return; } if(window.Android) Android.startLive(yt, fb, rs); isLive=true; document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='STOP LIVE'; } else { if(window.Android) Android.stopLive(); isLive=false; document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready'; } } if(mode==='video')alert('VIDEO Recording Started - V8'); if(mode==='photo')alert('PHOTO Taken - V8');}
@@ -123,13 +130,36 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
+    // --- CAMERA SIZE FIX - Android layout only, NO Pedro guessing ---
+    // Portrait = 9:16, Landscape = 16:9, always FULL screen, never small
+    private fun fixCameraSize() {
+        val metrics = DisplayMetrics()
+        windowManager.defaultDisplay.getMetrics(metrics)
+        val sw = metrics.widthPixels
+        val sh = metrics.heightPixels
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val params = openGlView.layoutParams as FrameLayout.LayoutParams
+        if (isLandscape) {
+            // 16:9 in landscape: height = screen height, width = height * 16/9, centered
+            params.width = (sh * 16 / 9)
+            params.height = sh
+        } else {
+            // 9:16 in portrait: width = screen width, height = width * 16/9, centered
+            params.width = sw
+            params.height = (sw * 16 / 9)
+        }
+        params.gravity = android.view.Gravity.CENTER
+        openGlView.layoutParams = params
+        openGlView.requestLayout()
+    }
+
     private fun tryInitRtmp() {
         if (rtmpReady) return
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+            fixCameraSize()
             if (rtmpCamera == null) rtmpCamera = RtmpCamera2(openGlView, this)
-            // Pedro handles orientation + resolution itself - NO setVideoResolution / setOrientation in your version
             rtmpCamera?.startPreview()
             rtmpReady = true
         } catch (e: Exception) {
@@ -141,14 +171,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     override fun onResume() {
         super.onResume()
+        fixCameraSize()
         if (!rtmpReady) tryInitRtmp()
         else { try { rtmpCamera?.startPreview() } catch (e: Exception) {} }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Rotate: Pedro recreates GL surface, so restart preview - no fake orientation calls
         try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        fixCameraSize()
         openGlView.postDelayed({ try { rtmpCamera?.startPreview() } catch (e: Exception) {} }, 300)
     }
 
