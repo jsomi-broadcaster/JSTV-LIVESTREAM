@@ -39,7 +39,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         webView = WebView(this)
         webView.setBackgroundColor(Color.TRANSPARENT)
-        // FIX 2 - SEARCH: HARDWARE WebView over OpenGlView = black. SOFTWARE lets camera show.
         webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -112,7 +111,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
         function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
         function flip(){ if(window.Android) Android.flipCamera(); }
-        function setSource(s){document.querySelectorAll('.source button').forEach(b=>b.classList.remove('on')); if(s==='camera')document.getElementById('sCamera').classList.add('on'); if(s==='screen'){document.getElementById('sScreen').classList.add('on'); alert('Screen Share - V8 FREE');} if(s==='vtuber'){document.getElementById('sVtuber').classList.add('on'); document.getElementById('vtuberBox').style.display='block';}}
+        // FIX FOR YOUR PHOTO: Screen button NO LONGER kills camera. It forces back to Camera.
+        function setSource(s){document.querySelectorAll('.source button').forEach(b=>b.classList.remove('on')); if(s==='camera'){document.getElementById('sCamera').classList.add('on'); if(window.Android) Android.restartPreview();} if(s==='screen'){document.getElementById('sCamera').classList.add('on'); alert('Screen Share not ready - staying on Camera'); if(window.Android) Android.restartPreview();} if(s==='vtuber'){document.getElementById('sVtuber').classList.add('on'); document.getElementById('vtuberBox').style.display='block';}}
         function setAvatar(a){document.getElementById('avatarPreview').innerText=a;}
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
@@ -145,7 +145,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
-    // FIXED CAMERA - YOUR ORIENTATION, WITH SEARCH FIXES
     private fun tryInitRtmp() {
         if (previewStarted && rtmpCamera != null) return
         try {
@@ -156,19 +155,32 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             rtmpCamera = RtmpCamera2(openGlView, this)
             val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val rot = if (isLand) 0 else 90
-            // FIX 1: Was prepareVideo(1280,720,30,2500,rot) = 5 params, 2500 bps = dies
-            // Now: 6 params, 2500*1024 bps, iFrame=2, rotation=rot - YOUR orientation kept
             rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
             rtmpCamera?.prepareAudio()
             rtmpCamera?.startPreview()
             previewStarted = true; rtmpReady = true; retryCount = 0
         } catch (e: Exception) {
             previewStarted = false; rtmpReady = false; rtmpCamera = null
-            // FIX 3: Was infinite retry. Now max 3 retries, then stop.
             if (retryCount < 3) { retryCount++; openGlView.postDelayed({ tryInitRtmp() }, 800) }
         }
     }
-    // YOUR ORIENTATION - KEPT AS YOU WROTE IT
+    // NEW: Called when you tap Camera / Screen - brings preview back if it died
+    private fun restartPreview() {
+        try {
+            if (rtmpCamera == null) { previewStarted = false; tryInitRtmp(); return }
+            if (isLive) return
+            // Only restart if preview is actually dead - startPreview is safe to call again if already running? No, so stop first
+            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+            previewStarted = false
+            // Re-use same camera object, do NOT create new one here - just re-prepare
+            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val rot = if (isLand) 0 else 90
+            rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
+            rtmpCamera?.prepareAudio()
+            rtmpCamera?.startPreview()
+            previewStarted = true
+        } catch (e: Exception) { previewStarted = false }
+    }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isLive) return
@@ -177,9 +189,29 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!previewStarted || rtmpCamera == null) { previewStarted = false; tryInitRtmp() } }
     override fun onPause() { super.onPause() }
-    inner class JsBridge { @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }; @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }; @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } } }
-    private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) { if (isLive) return; try { if (!previewStarted) tryInitRtmp(); val cam = rtmpCamera; if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }; val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }; if (!cam.isStreaming) cam.startStream(url); isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } catch (e: Exception) { Toast.makeText(this, "Stream failed: ${e.message}", Toast.LENGTH_LONG).show() } }
-    private fun stopRealStream() { try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}; isLive = false }
+    inner class JsBridge {
+        @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
+        @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun restartPreview() { runOnUiThread { restartPreview() } }
+    }
+    private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
+        if (isLive) return
+        try {
+            if (!previewStarted) tryInitRtmp()
+            val cam = rtmpCamera
+            if (cam == null) { Toast.makeText(this, "Camera not ready - allow Camera + Mic and try again", Toast.LENGTH_LONG).show(); return }
+            val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
+            if (!cam.isStreaming) cam.startStream(url)
+            isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) { Toast.makeText(this, "Stream failed: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+    private fun stopRealStream() {
+        try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
+        isLive = false
+        // Bring camera back after STOP LIVE
+        openGlView.postDelayed({ restartPreview() }, 500)
+    }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready';", null) } }
