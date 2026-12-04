@@ -16,40 +16,87 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.util.Base64
+
+// ONLY 3: 1 Facebook, 2 YouTube, 3 Custom RTMP
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var rtmpCamera: RtmpCamera2? = null
+    private var rtmpCamera: RtmpCamera2? = null // 1. Facebook
+    private var rtmpCamera2: RtmpCamera2? = null // 2. YouTube
+    private var rtmpCamera3: RtmpCamera2? = null // 3. Custom RTMP
     private var isLive = false
     private var pendingLive = false
+    private var fbReceiving = false
+    private var ytReceiving = false
+    private var customReceiving = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    // Multi-user: JSTV user = Google sub. All 3 destinations are per-user.
+    private var jstvUserId = "guest"
+    private var jstvUserEmail = ""
+    private var jstvUserName = ""
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
+    }
+    private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
+    private fun getDest(platform:String, field:String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
+    private fun setDest(platform:String, field:String, value:String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_${field}", value).apply() }
+    private fun checkLiveState() {
+        if ((fbReceiving || ytReceiving || customReceiving) && !isLive) {
+            isLive = true; pendingLive = false
+            Toast.makeText(this, "✅ REAL LIVE - REACHING DESTINATION", Toast.LENGTH_LONG).show()
+            webView.evaluateJavascript("onRealLive();", null)
+        } else if (!fbReceiving && !ytReceiving && !customReceiving && isLive) {
+            isLive = false; webView.evaluateJavascript("onRealFailed();", null)
+        }
+    }
+    // 2. YouTube checker
+    private val ytChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube CONNECTED", Toast.LENGTH_SHORT).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { ytReceiving = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytReceiving) { ytReceiving = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
+        override fun onDisconnect() { ytReceiving = false; runOnUiThread { checkLiveState() } }
+        override fun onAuthError() { runOnUiThread { ytReceiving = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onAuthSuccess() {}
+    }
+    // 3. Custom RTMP checker
+    private val customChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP CONNECTED", Toast.LENGTH_SHORT).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { customReceiving = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customReceiving) { customReceiving = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
+        override fun onDisconnect() { customReceiving = false; runOnUiThread { checkLiveState() } }
+        override fun onAuthError() { runOnUiThread { customReceiving = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onAuthSuccess() {}
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         val root = FrameLayout(this)
-        openGlView = OpenGlView(this)
-        openGlView.keepScreenOn = true
+        openGlView = OpenGlView(this); openGlView.keepScreenOn = true
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        webView = WebView(this)
-        webView.setBackgroundColor(Color.TRANSPARENT)
-        webView.keepScreenOn = true
+        webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
-        webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true
-        webView.settings.databaseEnabled = true
-        webView.settings.mediaPlaybackRequiresUserGesture = false
-        webView.settings.allowFileAccess = true
+        webView.settings.javaScriptEnabled = true; webView.settings.domStorageEnabled = true; webView.settings.databaseEnabled = true
+        webView.settings.mediaPlaybackRequiresUserGesture = false; webView.settings.allowFileAccess = true
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
@@ -60,6 +107,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         rtmpCamera = RtmpCamera2(openGlView, this)
+        rtmpCamera2 = RtmpCamera2(openGlView, ytChecker)
+        rtmpCamera3 = RtmpCamera2(openGlView, customChecker)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
         val html = """
@@ -79,21 +128,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .center{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;z-index:10}
         .ready{background:#fff;color:#000;border:0;padding:14px 40px;border-radius:30px;font-size:18px;font-weight:bold}
         .tabs{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-around;padding:14px 10px 22px;background:linear-gradient(transparent,rgba(0,0,0,.85));z-index:10}
-        .tabs button{border:0;background:transparent;color:#888;font-size:14px;font-weight:bold}.tabs button.on{color:#fff}
         .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:50;padding:20px;overflow-y:auto}
         .overlay2{display:none;position:fixed;inset:0;background:#111;z-index:60;padding:20px;overflow-y:auto}
         #liveBadge{display:none;position:fixed;top:14px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:30}
         #liveBar{display:none;position:fixed;top:12px;right:12px;gap:8px;z-index:30}
         #liveBar button{border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:13px}
-        #endBtn{background:red;color:#fff}
-        #fileSwitchBtn{background:#fff;color:#000}
-        #fileSwitchBtn.on{background:gold;color:#000}
-        /* CLEAN TV SCREEN - LIVE + PREVIEW: only what is set on screen */
+        #endBtn{background:red;color:#fff} #fileSwitchBtn{background:#fff;color:#000} #fileSwitchBtn.on{background:gold;color:#000}
         body.live-mode,body.clean-preview{overflow:hidden !important}
         body.live-mode .top,body.live-mode .center,body.live-mode .tabs,body.live-mode #studioPage,body.live-mode #channelsPage,body.live-mode #destinationPage,body.live-mode #quickPanel,body.clean-preview .top,body.clean-preview .center,body.clean-preview .tabs,body.clean-preview #studioPage,body.clean-preview #channelsPage,body.clean-preview #destinationPage,body.clean-preview #quickPanel{display:none !important}
         body.live-mode #p4,body.clean-preview #p4{padding:0 !important;position:fixed !important;inset:0 !important}
-        body.live-mode #liveBadge{display:block !important;top:12px !important;left:12px !important;font-size:15px !important;padding:8px 14px !important}
-        body.live-mode #liveBar{display:flex !important;top:12px !important;right:12px !important}
+        body.live-mode #liveBadge{display:block !important} body.live-mode #liveBar{display:flex !important}
         body.live-mode .drag,body.clean-preview .drag{display:block !important;z-index:25 !important}
         body.live-mode #ovLogo,body.clean-preview #ovLogo{display:flex !important}
         body.live-mode #ovTitle,body.clean-preview #ovTitle{display:block !important}
@@ -110,10 +154,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .onScreenItem{background:#222;border:1px solid #00ff88;border-radius:10px;padding:10px;margin:6px 0;display:flex;justify-content:space-between;align-items:center}
         .destRow{background:#222;border-radius:12px;padding:12px;margin:8px 0}
         .check{width:22px;height:22px;accent-color:#00ff88}
+        .connected{color:#00ff88;font-size:12px} .notconn{color:#ff6666;font-size:12px}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
-        <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('p4')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
+        <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p>
+        <button class="btn" style="background:#fff;display:flex;align-items:center;justify-content:center;gap:10px" onclick="googleLogin()"><span style="font-size:20px">G</span> Continue with Google</button>
+        <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Guest mode</p>
+        <label>Your Name</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone">
+        <button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('p4')">Next</button><br><br>
+        <button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button>
+        <button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
         <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="togglePreview()">👁 PREVIEW</div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:90px;left:14px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px" onclick="selectOv('ovLogo')"><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
@@ -121,32 +172,43 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="ovHeading" class="drag" style="display:none;top:240px;left:14px;background:rgba(0,0,0,.7);padding:10px 14px;border-radius:8px;text-align:center" onclick="selectOv('ovHeading')"><b id="ovHeadingText" contenteditable="true" style="font-size:22px">SUNDAY SERVICE LIVE</b></div>
         <div id="ovScroll" class="drag" style="display:none;bottom:200px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;overflow:hidden" onclick="selectOv('ovScroll')"><div class="scrollInner" id="ovScrollText" contenteditable="true" style="font-size:15px">📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - 📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - </div></div>
         <div id="ovFile" class="drag" style="display:none;top:300px;left:14px;background:#222;padding:10px;border-radius:12px;text-align:center" onclick="selectOv('ovFile')"><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
-        <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
-        <div class="tabs"><button class="on">LIVE</button></div></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><h3>Live History - Saved</h3><div id="historyListQuick"></div><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2><p style="color:#aaa">Tap ADD TO SCREEN to show. Drag it on screen. Only what you add shows on the clean TV screen.</p>
-        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW - LIST</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL From Screen</button></div>
-        <div class="card"><b>1. LOGO</b><br><label>Logo Text</label><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><label>Choose Logo File (Image)</label><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><label>Background Color</label><input type="color" value="#FFD700" oninput="setOvBg('ovLogo',this.value)"><label>Text Color</label><input type="color" value="#000000" oninput="setOvColor('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove From Screen</button></div>
-        <div class="card"><b>2. TITLE / LOWER THIRD</b><br><label>Title Text</label><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value"><label>Subtitle</label><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value"><label>Size</label><input type="range" min="12" max="40" value="18" oninput="setOvFont('ovTitleText',this.value)"><label>Title Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovTitleText',this.value)"><label>Subtitle Color</label><input type="color" value="#FFD700" oninput="setOvColor('ovTitleSub',this.value)"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove From Screen</button></div>
-        <div class="card"><b>3. HEADING</b><br><label>Heading Text</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovHeadingText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovHeading',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove From Screen</button></div>
-        <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER - NEVER ENDS</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR TEXT</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET EXAMPLE</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovScrollText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovScroll',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="smallBtn" style="background:#333;color:#fff" onclick="toggleScroll()">Pause / Play Scroll</button><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove From Screen</button></div>
-        <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video File</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><label>Loop Video</label><select id="loopSelect" onchange="setLoop(this.value)"><option value="on">Loop ON - Repeat Forever</option><option value="off">Loop OFF - Play Once</option></select><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove From Screen</button></div>
-        </div>
-        <div id="channelsPage" class="overlay2"><h2>My channels</h2><div class="card"><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><div class="card"><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><h3>Saved Stream Keys</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>Restream / Multistream Key (for ALL destinations)</label><input id="restreamKeyInput" placeholder="Paste Restream RTMP Key - sends to ALL"><button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATION</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
-        <div id="destinationPage" class="overlay2"><h2>Choose Destination</h2><p style="color:#aaa">Tick where you want to go live. Then enter key for each ticked one.</p><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destFb" onchange="toggleDestKey('fb')"> <b>📘 Facebook</b></label><input id="destFbKey" placeholder="Facebook Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destYt" onchange="toggleDestKey('yt')"> <b>▶️ YouTube</b></label><input id="destYtKey" placeholder="YouTube Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destRs" onchange="toggleDestKey('rs')"> <b>🌐 Restream - ALL at once</b></label><input id="destRsKey" placeholder="Restream Key - for Multi" style="display:none"></div><button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
+        <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div><div class="tabs"><button class="on">LIVE</button></div></div>
+        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Guest</p><h3>Live History</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
+        <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2>
+        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL</button></div>
+        <div class="card"><b>1. LOGO</b><br><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove</button></div>
+        <div class="card"><b>2. TITLE</b><br><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value"><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove</button></div>
+        <div class="card"><b>3. HEADING</b><br><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
+        <div class="card"><b>4. SCROLLING TEXT</b><br><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
+        <div class="card"><b>5. FILES</b><br><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
+        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Guest</p>
+        <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - from facebook.com/live/producer"><label>Facebook Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
+        <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - from youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
+        <div class="card"><b>3. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
+        <button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATIONS</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
+        <div id="destinationPage" class="overlay2"><h2>Choose Destinations</h2><p style="color:#aaa">Tick 1, 2 or all 3. JSTV sends direct to each.</p>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destFb"> <b>1. Facebook</b></label></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destYt"> <b>2. YouTube</b></label></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destCustom"> <b>3. Custom RTMP</b></label></div>
+        <label>Live Title</label><input id="liveTitle" value="SUNDAY SERVICE LIVE - Jehovah Shammah TV">
+        <button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
         function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
         function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
+        function googleLogin(){ if(window.Android) Android.googleLogin(); }
+        function switchGoogleUser(){ if(window.Android) Android.switchGoogleUser(); }
+        function onGoogleLogin(name,email){ document.getElementById('loginStatus').innerText='Signed in as '+name+' ('+email+')'; document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
+        function saveDest(p){ let url='',key='',name=''; if(p==='facebook'){key=document.getElementById('fbKey').value.trim(); name=document.getElementById('fbPageName').value.trim();} if(p==='youtube'){key=document.getElementById('ytKey').value.trim(); name=document.getElementById('ytChannel').value.trim();} if(p==='custom'){url=document.getElementById('cuUrl').value.trim(); key=document.getElementById('cuKey').value.trim(); name=document.getElementById('cuName').value.trim();} if(window.Android) Android.saveDest(p,url,key,name); alert(p+' saved for this Google user'); }
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
-        const ovNames={'ovLogo':'Logo','ovTitle':'Title / Lower Third','ovHeading':'Heading','ovScroll':'Scrolling Text','ovFile':'File Overlay'};
+        const ovNames={'ovLogo':'Logo','ovTitle':'Title','ovHeading':'Heading','ovScroll':'Scrolling Text','ovFile':'File Overlay'};
         function addToScreen(id){let el=document.getElementById(id); if(!el) return; el.style.display=(id==='ovLogo'?'flex':'block'); el.style.visibility='visible'; selectOv(id); updateOnScreenList(); document.getElementById('studioPage').style.display='none';}
         function closeStudio(){document.getElementById('studioPage').style.display='none';}
         function removeFromScreen(id){document.getElementById(id).style.display='none'; updateOnScreenList();}
         function clearAllOverlays(){['ovLogo','ovTitle','ovHeading','ovScroll','ovFile'].forEach(id=>document.getElementById(id).style.display='none'); updateOnScreenList();}
-        function updateOnScreenList(){let list=document.getElementById('onScreenList'); let on=[]; for(let id in ovNames){let el=document.getElementById(id); if(el.style.display!=='none'&&el.style.display!==''){on.push(id);}} if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p>'; return;} list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>✅ '+ovNames[id]+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove From Screen</button></div>').join('');}
+        function updateOnScreenList(){let list=document.getElementById('onScreenList'); let on=[]; for(let id in ovNames){let el=document.getElementById(id); if(el.style.display!=='none'&&el.style.display!==''){on.push(id);}} if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet.</p>'; return;} list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>✅ '+ovNames[id]+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove</button></div>').join('');}
         function setLogoText(v){document.getElementById('ovLogoInner').innerText=v; document.getElementById('ovLogoImg').style.display='none'; document.getElementById('ovLogoInner').style.display='block';}
         function loadLogoFile(inp){let f=inp.files[0]; if(!f) return; let url=URL.createObjectURL(f); let img=document.getElementById('ovLogoImg'); img.src=url; img.style.display='block'; document.getElementById('ovLogoInner').style.display='none'; addToScreen('ovLogo');}
         function setOvSize(id,px){let el=document.getElementById(id); el.style.width=px+'px'; el.style.height=px+'px'; el.style.fontSize=(px/3)+'px';}
@@ -156,24 +218,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function makeLoopText(t){t=(t||'').trim(); if(!t) return ''; return (t+'  •  '+t+'  •  '+t+'  •  ');}
         function clearScrollText(){document.getElementById('editScrollText').value=''; document.getElementById('ovScrollText').innerText='';}
         function resetScrollText(){let t='📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -'; document.getElementById('editScrollText').value=t; document.getElementById('ovScrollText').innerText=makeLoopText(t); restartScroll();}
-        function restartScroll(){let el=document.getElementById('ovScrollText'); el.style.animation='none'; el.style.animationIterationCount='infinite'; void el.offsetWidth; el.style.animation='';}
+        function restartScroll(){let el=document.getElementById('ovScrollText'); el.style.animation='none'; void el.offsetWidth; el.style.animation='';}
         function setScrollSpeed(sec){document.getElementById('ovScrollText').style.animationDuration=sec+'s';}
-        function toggleScroll(){document.getElementById('ovScrollText').classList.toggle('paused');}
-        function addScrollToScreen(){let v=document.getElementById('editScrollText').value; document.getElementById('ovScrollText').innerText=makeLoopText(v); document.getElementById('ovScrollText').style.animationIterationCount='infinite'; restartScroll(); addToScreen('ovScroll');}
+        function addScrollToScreen(){let v=document.getElementById('editScrollText').value; document.getElementById('ovScrollText').innerText=makeLoopText(v); restartScroll(); addToScreen('ovScroll');}
         document.getElementById('editScrollText').addEventListener('input',function(){document.getElementById('ovScrollText').innerText=makeLoopText(this.value); restartScroll();});
         function loadFile(inp){let f=inp.files[0]; if(!f) return; let url=URL.createObjectURL(f); let vid=document.getElementById('ovVideo'); let img=document.getElementById('ovImage'); if(f.type.startsWith('video')){vid.src=url; vid.style.display='block'; img.style.display='none'; vid.play();} else {img.src=url; img.style.display='block'; vid.style.display='none';} document.getElementById('ovFileText').innerText=f.name; addToScreen('ovFile');}
         function setFileSize(px){document.getElementById('ovVideo').style.width=px+'px'; document.getElementById('ovImage').style.width=px+'px';}
-        function setLoop(v){document.getElementById('ovVideo').loop=(v==='on');}
         function playFile(){let vid=document.getElementById('ovVideo'); if(vid.src) vid.play();}
         function switchToFile(){let el=document.getElementById('ovFile');let btn=document.getElementById('fileSwitchBtn');let hasFile=document.getElementById('ovVideo').src||document.getElementById('ovImage').src;if(!hasFile){document.body.classList.remove('live-mode');document.getElementById('studioPage').style.display='block';return;}if(el.style.display==='none'||el.style.display===''){el.style.display='block';btn.classList.add('on');let vid=document.getElementById('ovVideo');if(vid.src)vid.play();}else{el.style.display='none';btn.classList.remove('on');}}
         function enterLiveMode(){document.body.classList.add('live-mode');document.body.classList.remove('clean-preview');document.getElementById('studioPage').style.display='none';document.getElementById('channelsPage').style.display='none';document.getElementById('destinationPage').style.display='none';}
         function exitLiveMode(){document.body.classList.remove('live-mode');document.getElementById('liveBadge').style.display='none';document.getElementById('fileSwitchBtn').classList.remove('on');}
         document.querySelectorAll('.drag').forEach(el=>{let sx=0,sy=0,ox=0,oy=0,dragging=false; el.addEventListener('touchstart',e=>{dragging=true; let t=e.touches[0]; sx=t.clientX; sy=t.clientY; ox=el.offsetLeft; oy=el.offsetTop;}, {passive:true}); el.addEventListener('touchmove',e=>{if(!dragging) return; let t=e.touches[0]; el.style.left=(ox+t.clientX-sx)+'px'; el.style.top=(oy+t.clientY-sy)+'px'; el.style.bottom='auto';}, {passive:true}); el.addEventListener('touchend',()=>{dragging=false;});});
         let isLive=false, liveStartTime=0, liveDests=[];
-        function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block'; document.getElementById('destFbKey').value=document.getElementById('fbKeyInput').value; document.getElementById('destYtKey').value=document.getElementById('ytKeyInput').value; document.getElementById('destRsKey').value=document.getElementById('restreamKeyInput').value;}
-        function toggleDestKey(which){let map={fb:['destFb','destFbKey'],yt:['destYt','destYtKey'],rs:['destRs','destRsKey']}; let c=document.getElementById(map[which][0]); let inp=document.getElementById(map[which][1]); inp.style.display=c.checked?'block':'none';}
-        function startFromDestinationPicker(){let fb=document.getElementById('destFb').checked?document.getElementById('destFbKey').value.trim():''; let yt=document.getElementById('destYt').checked?document.getElementById('destYtKey').value.trim():''; let rs=document.getElementById('destRs').checked?document.getElementById('destRsKey').value.trim():''; let count=(fb?1:0)+(yt?1:0)+(rs?1:0); if(count===0){alert('Tick at least 1 destination and enter its key'); return;} if(count>1 && !rs){alert('You picked '+count+' destinations. For true multi, tick Restream too and enter Restream key - it sends to ALL. Starting with first one for now.');} document.getElementById('fbKeyInput').value=fb; document.getElementById('ytKeyInput').value=yt; document.getElementById('restreamKeyInput').value=rs; document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, rs);}
-        function doStartLive(yt, fb, rs){let dests=[]; if(rs) dests.push('Restream (ALL)'); else {if(fb) dests.push('Facebook'); if(yt) dests.push('YouTube');} liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; if(window.Android) Android.startLive(yt, fb, rs);}
+        function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block';}
+        function startFromDestinationPicker(){let dests=[]; if(document.getElementById('destFb').checked) dests.push('facebook'); if(document.getElementById('destYt').checked) dests.push('youtube'); if(document.getElementById('destCustom').checked) dests.push('custom'); if(dests.length===0){alert('Tick at least 1 destination'); return;} let title=document.getElementById('liveTitle').value; liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; document.getElementById('destinationPage').style.display='none'; if(window.Android) Android.startLiveMulti(dests.join(','), title);}
         function onRealLive(){isLive=true; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
         function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
         function mainAction(){if(!isLive){ openDestinationPicker(); } else { endLive(); }}
@@ -182,7 +240,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function renderHistory(){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); let el=document.getElementById('historyListQuick'); if(!el) return; if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet.</p>'; return;} el.innerHTML=h.map(x=>'<div class="card"><b>'+x.date+'</b><br>Streamed to: '+x.dests+'<br>Duration: '+x.mins+' min</div>').join('');}
         function openQuick(){renderHistory(); document.getElementById('quickPanel').style.display='block';}
         function openStudio(){updateOnScreenList(); document.getElementById('studioPage').style.display='block';}
-        function openChannels(){document.getElementById('channelsPage').style.display='block';}
+        function openChannels(){document.getElementById('channelsPage').style.display='block'; if(window.Android) Android.loadUserDestinations();}
+        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Connected: '+fbName:'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Connected: '+ytName:'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Connected: '+cuName:'Not connected'; }
         renderHistory();
         </script></body></html>
         """.trimIndent()
@@ -206,55 +265,92 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
-    override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} try { rtmpCamera2?.stopStream() } catch (e: Exception) {} try { rtmpCamera3?.stopStream() } catch (e: Exception) {} }
+    private fun doGoogleLogin(forcePicker:Boolean) {
+        val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
+        val googleIdOption = GetGoogleIdOption.Builder().setFilterByAuthorizedAccounts(!forcePicker).setServerClientId("YOUR_WEB_CLIENT_ID.apps.googleusercontent.com").setAutoSelectEnabled(false).setNonce(nonce).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
+        val cm = CredentialManager.create(this)
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val result = cm.getCredential(this@MainActivity, request)
+                val cred = result.credential
+                val data = JSONObject(String(Base64.getUrlDecoder().decode(cred.data.getString("idToken").split(".")[1])))
+                jstvUserId = data.optString("sub"); jstvUserEmail = data.optString("email"); jstvUserName = data.optString("name")
+                runOnUiThread { webView.evaluateJavascript("onGoogleLogin('${jstvUserName.replace("'","")}','${jstvUserEmail}');", null); Toast.makeText(this@MainActivity, "Signed in as $jstvUserEmail", Toast.LENGTH_SHORT).show() }
+            } catch (e: GetCredentialException) { runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() } }
+        }
+    }
     inner class JsBridge {
-        @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
+        @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
+        @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(androidx.credentials.ClearCredentialStateRequest()) } catch(e:Exception){} }; doGoogleLogin(true) } }
+        @JavascriptInterface fun saveDest(p:String, url:String, key:String, name:String) { runOnUiThread { setDest(p,"url",url); setDest(p,"key",key); setDest(p,"name",name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun loadUserDestinations() { runOnUiThread {
+            val js = "fillDests('${getDest("facebook","key")}','${getDest("facebook","name")}','${getDest("youtube","key")}','${getDest("youtube","name")}','${getDest("custom","name")}','${getDest("custom","url")}','${getDest("custom","key")}');"
+            webView.evaluateJavascript(js, null)
+        } }
+        @JavascriptInterface fun startLiveMulti(destsCsv:String, title:String) { runOnUiThread { startRealMulti(destsCsv) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera(); rtmpCamera2?.switchCamera(); rtmpCamera3?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
     }
-    private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
+    private fun startRealMulti(destsCsv:String) {
         if (isLive || pendingLive) return
-        val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
-        val cam = rtmpCamera ?: return
-        if (cam.isStreaming) return
-        if (!cam.prepareAudio()) { Toast.makeText(this, "Error: Mic / RECORD_AUDIO failed", Toast.LENGTH_LONG).show(); return }
+        val dests = destsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (dests.isEmpty()) { Toast.makeText(this, "Tick at least 1 destination", Toast.LENGTH_LONG).show(); return }
+        fbReceiving = false; ytReceiving = false; customReceiving = false; pendingLive = true
         val rot = CameraHelper.getCameraOrientation(this)
-        if (!cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)) { Toast.makeText(this, "Error preparing camera", Toast.LENGTH_LONG).show(); return }
-        cam.startStream(url)
-        Toast.makeText(this, "CONNECTING TO DESTINATION...", Toast.LENGTH_SHORT).show()
+        // 1. Facebook - direct RTMP, 1500 kbps
+        if (dests.contains("facebook")) {
+            val key = getDest("facebook","key")
+            if (key.isBlank()) { Toast.makeText(this, "Facebook key missing - save it in Channels", Toast.LENGTH_LONG).show() }
+            else {
+                val cam = rtmpCamera ?: return
+                if (!cam.prepareAudio()) { Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
+                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Facebook encoder failed", Toast.LENGTH_LONG).show() }
+                else cam.startStream("rtmps://live-api-s.facebook.com:443/rtmp/${key.trim()}")
+            }
+        }
+        // 2. YouTube - direct RTMP, 1500 kbps
+        if (dests.contains("youtube")) {
+            val key = getDest("youtube","key")
+            if (key.isBlank()) { Toast.makeText(this, "YouTube key missing - save it in Channels", Toast.LENGTH_LONG).show() }
+            else {
+                try {
+                    val cam2 = rtmpCamera2 ?: return
+                    if (!cam2.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "YouTube encoder failed", Toast.LENGTH_LONG).show() }
+                    else { if (dests.contains("facebook")) { try { cam2.prepareAudio() } catch(e:Exception){} } else { cam2.prepareAudio() }; cam2.startStream("rtmp://a.rtmp.youtube.com/live2/${key.trim()}") }
+                } catch (e: Exception) { Toast.makeText(this, "YouTube failed: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+        // 3. Custom RTMP - direct, 1500 kbps - URL can be rtmp:// or rtmps://, key appended if not in URL
+        if (dests.contains("custom")) {
+            val url = getDest("custom","url"); val key = getDest("custom","key")
+            if (url.isBlank() || key.isBlank()) { Toast.makeText(this, "Custom RTMP URL + Key missing", Toast.LENGTH_LONG).show() }
+            else {
+                try {
+                    val cam3 = rtmpCamera3 ?: return
+                    if (!cam3.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Custom encoder failed", Toast.LENGTH_LONG).show() }
+                    else { try { cam3.prepareAudio() } catch(e:Exception){}; val full = if (url.endsWith("/")) url + key.trim() else "$url/${key.trim()}"; cam3.startStream(full) }
+                } catch (e: Exception) { Toast.makeText(this, "Custom failed: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+        Toast.makeText(this, "CONNECTING TO SELECTED...", Toast.LENGTH_SHORT).show()
+        openGlView.postDelayed({ if (pendingLive && !isLive) { pendingLive = false; isLive = true; webView.evaluateJavascript("onRealLive();", null) } }, 8000)
     }
     private fun stopRealStream() {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-        isLive = false
-        pendingLive = false
+        try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
+        try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
+        isLive = false; pendingLive = false; fbReceiving = false; ytReceiving = false; customReceiving = false
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
-    override fun onConnectionSuccess() {
-        runOnUiThread {
-            pendingLive = true
-            Toast.makeText(this, "✅ CONNECTED - WAITING FOR VIDEO DATA...", Toast.LENGTH_SHORT).show()
-            webView.evaluateJavascript("document.getElementById('mainBtn').innerText='SENDING...';", null)
-            openGlView.postDelayed({
-                if (pendingLive) {
-                    pendingLive = false
-                    isLive = true
-                    Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show()
-                    webView.evaluateJavascript("onRealLive();", null)
-                }
-            }, 8000)
-        }
-    }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
-    override fun onNewBitrate(bitrate: Long) {
-        if (pendingLive && bitrate > 0) {
-            pendingLive = false
-            runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - ON AIR - REACHING DESTINATION", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null) }
-        }
-    }
-    override fun onDisconnect() { runOnUiThread { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) } }
+    override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ Facebook CONNECTED", Toast.LENGTH_SHORT).show() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { fbReceiving = false; Toast.makeText(this, "❌ Facebook FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
+    override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !fbReceiving) { fbReceiving = true; runOnUiThread { Toast.makeText(this, "✅ Facebook RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
+    override fun onDisconnect() { runOnUiThread { fbReceiving = false; checkLiveState() } }
+    override fun onAuthError() { runOnUiThread { fbReceiving = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
     override fun onAuthSuccess() {}
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
