@@ -308,7 +308,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
-    override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} try { rtmpCamera2?.stopStream() } catch (e: Exception) {} try { rtmpCamera3?.stopStream() } catch (e: Exception) {} }
+        override fun onDestroy() {
+        super.onDestroy()
+        try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
+        try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
+    }
     inner class JsBridge {
         @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
