@@ -471,6 +471,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
+        @JavascriptInterface fun onBackExit() { runOnUiThread { finish() } }
     }
     private fun startRealMulti(destsCsv: String) {
         if (isLive || pendingLive) return
@@ -534,5 +535,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkAllFailed() } }
     override fun onAuthSuccess() {}
     private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive && !isLive) { } }
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed() }
+    onBackPressedDispatcher.addCallback(this) {
+    try {
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("try{ if(document.getElementById('p4').classList.contains('show')){show('p3');} else if(document.getElementById('p3').classList.contains('show')){show('p2');} else if(document.getElementById('p2').classList.contains('show')){show('p1');} else {Android.onBackExit();} }catch(e){}", null)
+        } else { finish() }
+    } catch (e: Exception) { finish() }
 }
