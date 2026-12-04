@@ -34,9 +34,9 @@ import java.security.SecureRandom
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var rtmpCamera: RtmpCamera2? = null // 1. Facebook
-    private var rtmpCamera2: RtmpCamera2? = null // 2. YouTube
-    private var rtmpCamera3: RtmpCamera2? = null // 3. Custom RTMP
+    private var rtmpCamera: RtmpCamera2? = null
+    private var rtmpCamera2: RtmpCamera2? = null
+    private var rtmpCamera3: RtmpCamera2? = null
     private var isLive = false
     private var pendingLive = false
     private var fbOk = false
@@ -44,15 +44,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var customOk = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    // --- Google Login - Multi-user ---
-    private var jstvUserId = "guest"
+    // --- REAL USER ONLY - NO GUEST ---
+    private var jstvUserId = ""
     private var jstvUserEmail = ""
     private var jstvUserName = ""
+    private var permGranted = false
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
-        if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
+        if (perms.values.all { it }) { permGranted = true; webView.evaluateJavascript("onPermGranted()", null); openGlView.post { startCameraPreview() } } else { permGranted = false; webView.evaluateJavascript("onPermDenied()", null); Toast.makeText(this, "Camera & Mic permissions are required - No Skip", Toast.LENGTH_LONG).show() }
     }
-    // --- Per-user destinations: jstv_{googleSub}_{platform}_{field} ---
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun getDest(platform: String, field: String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
     private fun setDest(platform: String, field: String, value: String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_${field}", value).apply() }
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val ytChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
         override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); markLive("yt") } } }
         override fun onDisconnect() { ytOk = false }
         override fun onAuthError() { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
@@ -78,13 +78,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val customChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
         override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
         override fun onDisconnect() { customOk = false }
         override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
     }
-    // --- Google Login - Credential Manager - Quality ---
     private fun doGoogleLogin(forcePicker: Boolean) {
         val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -148,7 +147,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         rtmpCamera2 = RtmpCamera2(openGlView, ytChecker)
         rtmpCamera3 = RtmpCamera2(openGlView, customChecker)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
+        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { permGranted = true; openGlView.post { startCameraPreview() } }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV STUDIO</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
@@ -199,14 +198,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .connected{color:#00ff88;font-size:12px} .notconn{color:#ff6666;font-size:12px}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
-        <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
+        <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><p id="permMsg" style="color:#aaa;text-align:center">Status: Waiting</p><button class="btn" onclick="if(window.Android) Android.requestPermissions()">OK - ALLOW</button></div>
         <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p>
         <button class="btn" style="background:#fff;display:flex;align-items:center;justify-content:center;gap:10px" onclick="googleLogin()"><span style="font-size:20px">G</span> Continue with Google</button>
-        <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Guest mode</p>
-        <label>Your Name</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone">
-        <button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('p4')">Next</button><br><br>
-        <button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button>
-        <button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
+        <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p>
+        <p style="color:#aaa;text-align:center;font-size:13px">After Google login, tap below to enter Studio.<br>No Guest mode.</p>
+        <button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><br>
+        <button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button></div>
         <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="togglePreview()">👁 PREVIEW</div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:90px;left:14px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px" onclick="selectOv('ovLogo')"><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
@@ -216,7 +214,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="ovFile" class="drag" style="display:none;top:300px;left:14px;background:#222;padding:10px;border-radius:12px;text-align:center" onclick="selectOv('ovFile')"><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
         <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
         <div class="tabs"><button class="on">LIVE</button></div></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Guest</p><h3>Live History - Saved</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
+        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Not signed in</p><h3>Live History - Saved</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
         <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2><p style="color:#aaa">Tap ADD TO SCREEN to show. Drag it on screen.</p>
         <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL From Screen</button></div>
         <div class="card"><b>1. LOGO</b><br><label>Logo Text</label><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><label>Choose Logo File</label><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><label>Background</label><input type="color" value="#FFD700" oninput="setOvBg('ovLogo',this.value)"><label>Text Color</label><input type="color" value="#000000" oninput="setOvColor('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove</button></div>
@@ -224,7 +222,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>3. HEADING</b><br><label>Heading</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
         <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
-        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Guest - Connect once, then 1-tap live</p>
+        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p>
         <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
         <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
         <div class="card"><b>3. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
@@ -236,13 +234,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <label>Live Title</label><input id="liveTitle" value="SUNDAY SERVICE LIVE - Jehovah Shammah TV">
         <button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
-        function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
-        function saveName(){let n=document.getElementById('userName').value; if(n) localStorage.setItem('jstv_name',n);}
+        let permGrantedJS=false; let loggedInEmail='';
+        function show(id){if(id==='p3' && !permGrantedJS){alert('Grant Camera & Mic first - No Skip'); return;} if(id==='p4' && !loggedInEmail){alert('Real Google login required first'); return;} document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
+        function onPermGranted(){permGrantedJS=true; document.getElementById('permMsg').innerText='Granted ✅'; show('p3');}
+        function onPermDenied(){permGrantedJS=false; document.getElementById('permMsg').innerText='Denied ❌ - Tap ALLOW again. No Skip.';}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
         function googleLogin(){ if(window.Android) Android.googleLogin(); }
         function switchGoogleUser(){ if(window.Android) Android.switchGoogleUser(); }
-        function onGoogleLogin(name,email){ document.getElementById('loginStatus').innerText='Signed in as '+name+' ('+email+')'; document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
+        function enterStudio(){ if(!loggedInEmail){alert('Login with Google first'); return;} show('p4'); }
+        function onGoogleLogin(name,email){ loggedInEmail=email; document.getElementById('loginStatus').innerText='Signed in as '+name+' ('+email+')'; document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
         function saveDest(p){ let url='',key='',name=''; if(p==='facebook'){key=document.getElementById('fbKey').value.trim(); name=document.getElementById('fbPageName').value.trim();} if(p==='youtube'){key=document.getElementById('ytKey').value.trim(); name=document.getElementById('ytChannel').value.trim();} if(p==='custom'){url=document.getElementById('cuUrl').value.trim(); key=document.getElementById('cuKey').value.trim(); name=document.getElementById('cuName').value.trim();} if(window.Android) Android.saveDest(p,url,key,name); alert(p+' saved for this Google user'); }
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
@@ -276,15 +277,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block';}
         function startFromDestinationPicker(){let dests=[]; if(document.getElementById('destFb').checked) dests.push('facebook'); if(document.getElementById('destYt').checked) dests.push('youtube'); if(document.getElementById('destCustom').checked) dests.push('custom'); if(dests.length===0){alert('Tick at least 1 destination'); return;} let title=document.getElementById('liveTitle').value; liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; document.getElementById('destinationPage').style.display='none'; if(window.Android) Android.startLiveMulti(dests.join(','), title);}
         function onRealLive(){isLive=true; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
-        function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
+        function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready'; alert('FAILED - No bitrate received. Check Stream Keys.');}
         function mainAction(){if(!isLive){ openDestinationPicker(); } else { endLive(); }}
         function endLive(){if(!isLive) return; if(window.Android) Android.stopLive(); let mins=Math.round((Date.now()-liveStartTime)/60000); saveLiveHistory(liveDests, mins); isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
-        function saveLiveHistory(dests, mins){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); h.unshift({date:new Date().toLocaleString(), dests:dests.join(', '), mins:mins}); localStorage.setItem('jstv_history', JSON.stringify(h.slice(0,20))); renderHistory();}
-        function renderHistory(){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); let el=document.getElementById('historyListQuick'); if(!el) return; if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet.</p>'; return;} el.innerHTML=h.map(x=>'<div class="card"><b>'+x.date+'</b><br>Streamed to: '+x.dests+'<br>Duration: '+x.mins+' min</div>').join('');}
+        function saveLiveHistory(dests, mins){if(!loggedInEmail) return; let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); h.unshift({date:new Date().toLocaleString(), dests:dests.join(', '), mins:mins, email:loggedInEmail}); localStorage.setItem('jstv_history', JSON.stringify(h.slice(0,20))); renderHistory();}
+        function renderHistory(){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); let el=document.getElementById('historyListQuick'); if(!el) return; if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet.</p>'; return;} el.innerHTML=h.map(x=>'<div class="card"><b>'+x.date+'</b><br>Streamed to: '+x.dests+'<br>Duration: '+x.mins+' min<br>User: '+(x.email||'')).join('');}
         function openQuick(){renderHistory(); document.getElementById('quickPanel').style.display='block';}
         function openStudio(){updateOnScreenList(); document.getElementById('studioPage').style.display='block';}
         function openChannels(){document.getElementById('channelsPage').style.display='block'; if(window.Android) Android.loadUserDestinations();}
-        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Connected: '+fbName:'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Connected: '+ytName:'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Connected: '+cuName:'Not connected'; }
+        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Saved: '+fbName+' - Not Tested':'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Saved: '+ytName+' - Not Tested':'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Saved: '+cuName+' - Not Tested':'Not connected'; }
         renderHistory();
         </script></body></html>
         """.trimIndent()
@@ -317,7 +318,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     inner class JsBridge {
         @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
-        @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun requestPermissions() { runOnUiThread { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) } }
+        @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { if (jstvUserId.isBlank()) { Toast.makeText(this@MainActivity, "Login with Google first", Toast.LENGTH_LONG).show(); return@runOnUiThread }; setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface
         fun loadUserDestinations() {
             runOnUiThread {
@@ -334,7 +336,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 webView.evaluateJavascript(js, null)
             }
         }
-        @JavascriptInterface fun startLiveMulti(destsCsv: String, title: String) { runOnUiThread { startRealMulti(destsCsv) } }
+        @JavascriptInterface fun startLiveMulti(destsCsv: String, title: String) { runOnUiThread { if (jstvUserId.isBlank()) { Toast.makeText(this@MainActivity, "Login required", Toast.LENGTH_LONG).show(); return@runOnUiThread }; startRealMulti(destsCsv) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
@@ -382,7 +384,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
         }
         Toast.makeText(this, "CONNECTING TO SELECTED...", Toast.LENGTH_SHORT).show()
-        openGlView.postDelayed({ if (pendingLive && !isLive) { pendingLive = false; isLive = true; webView.evaluateJavascript("onRealLive();", null) } }, 8000)
+        // REAL FAIL ONLY - NO FAKE LIVE TIMER
+        openGlView.postDelayed({ if (pendingLive && !isLive) { pendingLive = false; stopRealStream(); webView.evaluateJavascript("onRealFailed();", null) } }, 15000)
     }
     private fun stopRealStream() {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
@@ -398,6 +401,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDisconnect() { runOnUiThread { fbOk = false } }
     override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
     override fun onAuthSuccess() {}
-    private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive) { /* keep waiting for other dests */ } }
+    private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive && !isLive) { /* Wait for 15s real fail timer - do NOT fake live */ } }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
