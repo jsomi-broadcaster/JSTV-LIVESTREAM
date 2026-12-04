@@ -1,9 +1,12 @@
 package com.jsomi.jstv
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -18,16 +21,25 @@ import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.screen.RtmpScreen
 import com.pedro.library.view.OpenGlView
 
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
+    private var rtmpScreen: RtmpScreen? = null
     private var isLive = false
+    private var isScreenLive = false
+    private var pendingUrl: String? = null
     private var currentFacing = CameraHelper.Facing.BACK
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
+    }
+    private val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            startScreenStream(result.resultCode, result.data!!, pendingUrl ?: return@registerForActivityResult)
+        } else { Toast.makeText(this, "Screen capture denied - tap GO LIVE again and tap Start now", Toast.LENGTH_LONG).show() }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +62,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JsBridge(), "Android")
         rtmpCamera = RtmpCamera2(openGlView, this)
+        rtmpScreen = RtmpScreen(openGlView, this)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
         val html = """
@@ -86,6 +99,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         body.live-mode .top,body.live-mode .source,body.live-mode .center,body.live-mode .tabs,body.live-mode #camNote,body.live-mode #chatBox,body.live-mode #vtuberBox{display:none !important}
         body.live-mode #liveBadge{display:block !important}
         body.live-mode #liveBar{display:flex !important}
+        body.live-mode .drag{display:block !important}
         #vtuberBox{display:none;position:fixed;bottom:180px;left:50%;transform:translateX(-50%);background:#222;border-radius:16px;padding:14px;text-align:center;z-index:25;width:260px}
         #camNote{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:20px;font-size:12px;z-index:5}
         .drag{position:fixed;z-index:25;touch-action:none;cursor:move;user-select:none}
@@ -102,7 +116,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p><b>3. Notifications</b><p style="color:#aaa">For live info</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
         <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name (for Chat)</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('addPlatforms')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
         <div id="addPlatforms" class="page"><h2>Add platforms</h2><p style="color:#aaa">Broadcast through JSTV by connecting a platform.</p><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px"><div class="card" style="text-align:center">Facebook<br><small style="color:yellow">Connected</small></div><div class="card" style="text-align:center">YouTube</div><div class="card" style="text-align:center">Twitch</div><div class="card" style="text-align:center">KICK</div><div class="card" style="text-align:center">Instagram</div><div class="card" style="text-align:center">TikTok</div></div><button class="big" onclick="show('p4')">Done - Go To Studio</button></div>
-        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="camNote">REAL RTMP CAMERA - SCREEN STAYS ON</div>
+        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="camNote">WHOLE SCREEN LIVE - LOGO + TITLE + SCROLL ALL GO LIVE</div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="toggleChat()">CHAT</div><div class="icon" style="background:#1a7a3a" onclick="openSettings()">A</div></div></div>
         <div id="chatBox"><b>Live Chat</b><div id="chatMsgs"><div>Welcome to JSTV Live Chat!</div></div><div style="display:flex;gap:4px;margin-top:6px"><input id="chatInput" placeholder="Type message..." style="width:70%;padding:8px"><button onclick="sendChat()" style="width:28%;padding:8px;background:gold;border:0;border-radius:10px;font-weight:bold">SEND</button></div></div>
         <div id="vtuberBox"><h3>VTuber</h3><p style="font-size:40px">🧑‍🎤</p><p>Avatar 1 - Pastor</p><div style="display:flex;gap:8px;justify-content:center;margin:8px 0"><button onclick="setAvatar('🧑‍🎤')" style="padding:10px;border-radius:10px">🧑‍🎤</button><button onclick="setAvatar('👩‍🎤')" style="padding:10px;border-radius:10px">👩‍🎤</button><button onclick="setAvatar('😇')" style="padding:10px;border-radius:10px">😇</button></div><p id="avatarPreview" style="font-size:50px">🧑‍🎤</p><button class="btn" onclick="document.getElementById('vtuberBox').style.display='none'">Use This Avatar</button></div>
@@ -203,34 +217,45 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
-    override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
-    override fun onDestroy() { super.onDestroy(); try { if (isLive) rtmpCamera?.stopStream(); if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!isScreenLive) openGlView.post { startCameraPreview() } }
+    override fun onPause() { super.onPause(); if (!isLive && !isScreenLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
+    override fun onDestroy() { super.onDestroy(); try { if (isLive) rtmpScreen?.stopStream(); if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
     inner class JsBridge {
-        @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
+        @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { requestScreenLive(ytKey, fbKey, restreamKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
     }
-    private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
+    private fun requestScreenLive(ytKey: String, fbKey: String, restreamKey: String) {
         if (isLive) return
-        val cam = rtmpCamera ?: return
         val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
-        if (!cam.prepareAudio()) { Toast.makeText(this, "Error: Mic / RECORD_AUDIO failed - check permission", Toast.LENGTH_LONG).show(); return }
-        val rot = CameraHelper.getCameraOrientation(this)
-        if (cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)) { cam.startStream(url); Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing video encoder", Toast.LENGTH_LONG).show() }
+        pendingUrl = url
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        screenCaptureLauncher.launch(mpm.createScreenCaptureIntent())
+        Toast.makeText(this, "Tap Start now - WHOLE SCREEN will go live", Toast.LENGTH_LONG).show()
+    }
+    private fun startScreenStream(resultCode: Int, data: android.content.Intent, url: String) {
+        val screen = rtmpScreen ?: return
+        try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        screen.setIntentResult(resultCode, data)
+        if (!screen.prepareAudio()) { Toast.makeText(this, "Error: Mic / RECORD_AUDIO failed", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() }; return }
+        val dm = resources.displayMetrics
+        val w = 720
+        val h = (720f * dm.heightPixels / dm.widthPixels).toInt()
+        if (screen.prepareVideo(w, h, 30, 2500 * 1024, 0)) { screen.startStream(url); isScreenLive = true; Toast.makeText(this, "CONNECTING WHOLE SCREEN...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing screen encoder", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() } }
     }
     private fun stopRealStream() {
-        try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
+        try { if (isScreenLive) rtmpScreen?.stopStream(); if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
         isLive = false
+        isScreenLive = false
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
-    override fun onConnectionSuccess() { runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';", null) } }
+    override fun onConnectionSuccess() { runOnUiThread { isLive = true; Toast.makeText(this, "✅ WHOLE SCREEN LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; isScreenLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';", null); openGlView.post { startCameraPreview() } } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { isLive = false; webView.evaluateJavascript("exitLiveMode();", null) } }
-    override fun onAuthError() { runOnUiThread { isLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode();", null) } }
+    override fun onDisconnect() { runOnUiThread { isLive = false; isScreenLive = false; webView.evaluateJavascript("exitLiveMode();", null) } }
+    override fun onAuthError() { runOnUiThread { isLive = false; isScreenLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode();", null) } }
     override fun onAuthSuccess() {}
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
