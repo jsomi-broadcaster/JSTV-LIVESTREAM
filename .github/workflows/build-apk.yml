@@ -11,7 +11,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Set up Gradle
-        uses: actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
       - name: Restore Fixed Debug Keystore
         uses: actions/cache@v4
         with:
