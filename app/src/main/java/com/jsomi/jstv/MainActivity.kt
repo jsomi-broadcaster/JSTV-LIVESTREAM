@@ -193,8 +193,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (!hasPermissions()) return
             val cam = rtmpCamera ?: return
             if (cam.isOnPreview) return
-            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            if (isLand) { cam.startPreview(currentFacing, 1280, 720, 0) } else { cam.startPreview(currentFacing, 720, 1280, 90) }
+            val rot = CameraHelper.getCameraOrientation(this)
+            cam.startPreview(currentFacing, 1280, 720, rot)
         } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -216,12 +216,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (isLive) return
         val cam = rtmpCamera ?: return
         val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
-        if (!cam.isOnPreview) startCameraPreview()
-        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val rot = if (isLand) 0 else 90
-        val w = if (isLand) 1280 else 720
-        val h = if (isLand) 720 else 1280
-        if (cam.prepareAudio() && cam.prepareVideo(w, h, 30, 2500 * 1024, 2, rot)) { cam.startStream(url); isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing encoders", Toast.LENGTH_LONG).show() }
+        if (!cam.prepareAudio()) { Toast.makeText(this, "Error: Mic / RECORD_AUDIO failed - check permission", Toast.LENGTH_LONG).show(); return }
+        val rot = CameraHelper.getCameraOrientation(this)
+        if (cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)) { cam.startStream(url); Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing video encoder", Toast.LENGTH_LONG).show() }
     }
     private fun stopRealStream() {
         try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
@@ -229,10 +226,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
-    override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
+    override fun onConnectionSuccess() { runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';", null) } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { isLive = false } }
+    override fun onDisconnect() { runOnUiThread { isLive = false; webView.evaluateJavascript("exitLiveMode();", null) } }
     override fun onAuthError() { runOnUiThread { isLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode();", null) } }
     override fun onAuthSuccess() {}
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
