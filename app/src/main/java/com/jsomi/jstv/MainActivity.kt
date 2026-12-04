@@ -38,13 +38,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var rtmpCamera: RtmpCamera2? = null
     private var rtmpCamera2: RtmpCamera2? = null
     private var rtmpCamera3: RtmpCamera2? = null
-    private var rtmpCamera4: RtmpCamera2? = null
     private var isLive = false
     private var pendingLive = false
     private var fbOk = false
     private var ytOk = false
     private var customOk = false
-    private var tiktokOk = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var jstvUserId = ""
@@ -67,7 +65,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (source == "fb") fbOk = true
         if (source == "yt") ytOk = true
         if (source == "custom") customOk = true
-        if (source == "tiktok") tiktokOk = true
         if (!isLive) {
             isLive = true; pendingLive = false
             Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show()
@@ -85,20 +82,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     private val customChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
-        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
+        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP CONNECTED", Toast.LENGTH_SHORT).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom RTMP FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
         override fun onDisconnect() { customOk = false }
-        override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
-        override fun onAuthSuccess() {}
-    }
-    private val tiktokChecker = object : ConnectChecker {
-        override fun onConnectionStarted(url: String) {}
-        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ TikTok CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokOk = false; Toast.makeText(this@MainActivity, "❌ TikTok FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !tiktokOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ TikTok RECEIVING", Toast.LENGTH_SHORT).show(); markLive("tiktok") } } }
-        override fun onDisconnect() { tiktokOk = false }
-        override fun onAuthError() { runOnUiThread { tiktokOk = false; Toast.makeText(this@MainActivity, "❌ TikTok AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
+        override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom RTMP AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
     }
     private fun isValidEmail(e: String): Boolean = e.contains("@") && e.contains(".") && e.length > 5
@@ -174,7 +162,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             webView.evaluateJavascript("onGoogleLogin($args);", null)
         }
     }
-    private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
+        private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
         pendingAuthMode = mode
         val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -264,7 +252,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         rtmpCamera = RtmpCamera2(openGlView, this)
         rtmpCamera2 = RtmpCamera2(openGlView, ytChecker)
         rtmpCamera3 = RtmpCamera2(openGlView, customChecker)
-        rtmpCamera4 = RtmpCamera2(openGlView, tiktokChecker)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { permGranted = true; openGlView.post { startCameraPreview() } }
         val html = """
@@ -354,17 +341,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>3. HEADING</b><br><label>Heading</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
         <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
-                <div id="channelsPage" class="overlay2"><h2>My Channels - Per JSTV User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p><p style="color:#aaa;font-size:13px">Each platform can use a DIFFERENT email. Your JSTV login stays signed in.</p>
+                <div id="channelsPage" class="overlay2"><h2>My Channels - Per JSTV User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p><p style="color:#aaa;font-size:13px">Facebook + YouTube are built-in. Everything else - TikTok, Twitch, Kick, Website - use Custom RTMP below. Just paste RTMP URL + Key from that app.</p>
         <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><div class="authBox"><label>Facebook Email (can be different)</label><input id="fbAuthEmail" placeholder="e.g. church-fb@gmail.com"><label>Password</label><input id="fbAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('facebook')">Connect Facebook with Email</button><span id="fbAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
         <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><div class="authBox"><label>YouTube Email (can be different)</label><input id="ytAuthEmail" placeholder="e.g. church-yt@gmail.com"><label>Password</label><input id="ytAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('youtube')">Connect YouTube with Email</button><span id="ytAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
-        <div class="card"><b>3. TikTok</b><br><span id="tkStatus" class="notconn">Not connected</span><br><div class="authBox"><label>TikTok Email (can be different)</label><input id="tkAuthEmail" placeholder="e.g. church-tiktok@gmail.com"><label>Password</label><input id="tkAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('tiktok')">Connect TikTok with Email</button><span id="tkAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>TikTok Stream Key</label><input id="tkKey" placeholder="Paste TikTok Key - TikTok Live Studio"><label>TikTok Username</label><input id="tkName" placeholder="e.g. @jstv"><label>TikTok RTMP URL</label><input id="tkUrl" placeholder="rtmp://... - if TikTok gives URL"><button class="btn btn-green" onclick="saveDest('tiktok')">Save TikTok</button></div>
-        <div class="card"><b>4. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><div class="authBox"><label>Custom Email (can be different)</label><input id="cuAuthEmail" placeholder="e.g. church-web@gmail.com"><label>Password</label><input id="cuAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('custom')">Connect Custom with Email</button><span id="cuAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
+        <div class="card"><b>3. Custom RTMP - For TikTok / Twitch / Kick / Website / Any App</b><br><span id="cuStatus" class="notconn">Not connected</span><br><p style="color:#aaa;font-size:12px">Example: For TikTok - open TikTok Live Studio, copy RTMP URL + Stream Key, paste here. Same for Twitch, Kick, etc.</p><div class="authBox"><label>Custom Email (can be different)</label><input id="cuAuthEmail" placeholder="e.g. church-tiktok@gmail.com"><label>Password</label><input id="cuAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('custom')">Connect Custom with Email</button><span id="cuAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Name - e.g. TikTok / Twitch / Kick / Website</label><input id="cuName" placeholder="e.g. TikTok - @jstv"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://... - from TikTok / Twitch / Kick"><label>Stream Key</label><input id="cuKey" placeholder="Stream Key - from TikTok / Twitch / Kick"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
         <button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATIONS</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
-        <div id="destinationPage" class="overlay2"><h2>Choose Destinations</h2><p style="color:#aaa">Tick 1, 2, 3 or all 4. JSTV sends direct to each.</p>
+        <div id="destinationPage" class="overlay2"><h2>Choose Destinations</h2><p style="color:#aaa">Tick 1, 2 or all 3. JSTV sends direct to each.</p>
         <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destFb"> <b>1. Facebook</b></label><span id="destFbAuth" style="color:#00ff88;font-size:12px"></span></div>
         <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destYt"> <b>2. YouTube</b></label><span id="destYtAuth" style="color:#00ff88;font-size:12px"></span></div>
-        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destTk"> <b>3. TikTok</b></label><span id="destTkAuth" style="color:#00ff88;font-size:12px"></span></div>
-        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destCustom"> <b>4. Custom RTMP</b></label><span id="destCuAuth" style="color:#00ff88;font-size:12px"></span></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destCustom"> <b>3. Custom RTMP - TikTok / Twitch / Kick / Website</b></label><span id="destCuAuth" style="color:#00ff88;font-size:12px"></span></div>
         <label>Live Title</label><input id="liveTitle" value="SUNDAY SERVICE LIVE - Jehovah Shammah TV">
         <button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
@@ -380,12 +365,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function forgotPassword(){ let email=document.getElementById('authEmail').value.trim(); if(window.Android) Android.forgotPassword(email); }
         function signOut(){ if(window.Android) Android.signOut(); }
         function onLoggedOut(){ loggedInEmail=''; document.getElementById('loginStatus').innerText='Signed out - Login required'; document.getElementById('quickPanel').style.display='none'; document.getElementById('channelsUser').innerText='User: Not signed in - Login required'; document.getElementById('quickUser').innerText='User: Not signed in'; show('p3'); }
-        function platformAuth(p){ let email='',pass=''; if(p==='facebook'){email=document.getElementById('fbAuthEmail').value.trim(); pass=document.getElementById('fbAuthPass').value;} if(p==='youtube'){email=document.getElementById('ytAuthEmail').value.trim(); pass=document.getElementById('ytAuthPass').value;} if(p==='tiktok'){email=document.getElementById('tkAuthEmail').value.trim(); pass=document.getElementById('tkAuthPass').value;} if(p==='custom'){email=document.getElementById('cuAuthEmail').value.trim(); pass=document.getElementById('cuAuthPass').value;} if(window.Android) Android.platformAuth(p, email, pass); }
-        function onPlatformAuth(platform,email){ if(platform==='facebook'){document.getElementById('fbAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destFbAuth').innerText='Connected: '+email;} if(platform==='youtube'){document.getElementById('ytAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destYtAuth').innerText='Connected: '+email;} if(platform==='tiktok'){document.getElementById('tkAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destTkAuth').innerText='Connected: '+email;} if(platform==='custom'){document.getElementById('cuAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destCuAuth').innerText='Connected: '+email;} }
+        function platformAuth(p){ let email='',pass=''; if(p==='facebook'){email=document.getElementById('fbAuthEmail').value.trim(); pass=document.getElementById('fbAuthPass').value;} if(p==='youtube'){email=document.getElementById('ytAuthEmail').value.trim(); pass=document.getElementById('ytAuthPass').value;} if(p==='custom'){email=document.getElementById('cuAuthEmail').value.trim(); pass=document.getElementById('cuAuthPass').value;} if(window.Android) Android.platformAuth(p, email, pass); }
+        function onPlatformAuth(platform,email){ if(platform==='facebook'){document.getElementById('fbAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destFbAuth').innerText='Connected: '+email;} if(platform==='youtube'){document.getElementById('ytAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destYtAuth').innerText='Connected: '+email;} if(platform==='custom'){document.getElementById('cuAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destCuAuth').innerText='Connected: '+email;} }
         function switchGoogleUser(){ if(window.Android) Android.switchGoogleUser(); }
         function enterStudio(){ if(!loggedInEmail){alert('Login first'); return;} show('p4'); }
         function onGoogleLogin(name,email,mode,isNewUser,blocked){ if(blocked==='true'){ loggedInEmail=''; document.getElementById('loginStatus').innerText='No account found for '+email+' - Please Sign Up first'; return; } loggedInEmail=email; if(mode==='signup' && isNewUser==='true'){ document.getElementById('loginStatus').innerText='Account created for '+name+' ('+email+') - Now tap Enter Studio'; } else if(mode==='signup'){ document.getElementById('loginStatus').innerText='You already have an account: '+name+' ('+email+') - Tap Sign In'; } else { document.getElementById('loginStatus').innerText='Welcome back '+name+' ('+email+')'; } document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
-        function saveDest(p){ let url='',key='',name=''; if(p==='facebook'){key=document.getElementById('fbKey').value.trim(); name=document.getElementById('fbPageName').value.trim();} if(p==='youtube'){key=document.getElementById('ytKey').value.trim(); name=document.getElementById('ytChannel').value.trim();} if(p==='tiktok'){key=document.getElementById('tkKey').value.trim(); name=document.getElementById('tkName').value.trim(); url=document.getElementById('tkUrl').value.trim();} if(p==='custom'){url=document.getElementById('cuUrl').value.trim(); key=document.getElementById('cuKey').value.trim(); name=document.getElementById('cuName').value.trim();} if(window.Android) Android.saveDest(p,url,key,name); alert(p+' saved for this user'); }
+        function saveDest(p){ let url='',key='',name=''; if(p==='facebook'){key=document.getElementById('fbKey').value.trim(); name=document.getElementById('fbPageName').value.trim();} if(p==='youtube'){key=document.getElementById('ytKey').value.trim(); name=document.getElementById('ytChannel').value.trim();} if(p==='custom'){url=document.getElementById('cuUrl').value.trim(); key=document.getElementById('cuKey').value.trim(); name=document.getElementById('cuName').value.trim();} if(window.Android) Android.saveDest(p,url,key,name); alert(p+' saved for this user'); }
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
         const ovNames={'ovLogo':'Logo','ovTitle':'Title','ovHeading':'Heading','ovScroll':'Scrolling Text','ovFile':'File Overlay'};
@@ -416,7 +401,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         document.querySelectorAll('.drag').forEach(el=>{let sx=0,sy=0,ox=0,oy=0,dragging=false; el.addEventListener('touchstart',e=>{dragging=true; let t=e.touches[0]; sx=t.clientX; sy=t.clientY; ox=el.offsetLeft; oy=el.offsetTop;}, {passive:true}); el.addEventListener('touchmove',e=>{if(!dragging) return; let t=e.touches[0]; el.style.left=(ox+t.clientX-sx)+'px'; el.style.top=(oy+t.clientY-sy)+'px'; el.style.bottom='auto';}, {passive:true}); el.addEventListener('touchend',()=>{dragging=false;});});
         let isLive=false, liveStartTime=0, liveDests=[];
         function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block';}
-        function startFromDestinationPicker(){let dests=[]; if(document.getElementById('destFb').checked) dests.push('facebook'); if(document.getElementById('destYt').checked) dests.push('youtube'); if(document.getElementById('destTk').checked) dests.push('tiktok'); if(document.getElementById('destCustom').checked) dests.push('custom'); if(dests.length===0){alert('Tick at least 1 destination'); return;} let title=document.getElementById('liveTitle').value; liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; document.getElementById('destinationPage').style.display='none'; if(window.Android) Android.startLiveMulti(dests.join(','), title);}
+        function startFromDestinationPicker(){let dests=[]; if(document.getElementById('destFb').checked) dests.push('facebook'); if(document.getElementById('destYt').checked) dests.push('youtube'); if(document.getElementById('destCustom').checked) dests.push('custom'); if(dests.length===0){alert('Tick at least 1 destination'); return;} let title=document.getElementById('liveTitle').value; liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; document.getElementById('destinationPage').style.display='none'; if(window.Android) Android.startLiveMulti(dests.join(','), title);}
         function onRealLive(){isLive=true; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
         function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready'; alert('FAILED - No bitrate received. Check Stream Keys.');}
         function mainAction(){if(!isLive){ openDestinationPicker(); } else { endLive(); }}
@@ -426,7 +411,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function openQuick(){renderHistory(); document.getElementById('quickPanel').style.display='block';}
         function openStudio(){updateOnScreenList(); document.getElementById('studioPage').style.display='block';}
         function openChannels(){document.getElementById('channelsPage').style.display='block'; if(window.Android) Android.loadUserDestinations();}
-        function fillDests(fbKey,fbName,ytKey,ytName,tkName,tkUrl,tkKey,cuName,cuUrl,cuKey,fbAuth,ytAuth,tkAuth,cuAuth){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('tkName').value=tkName; document.getElementById('tkUrl').value=tkUrl; document.getElementById('tkKey').value=tkKey; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Saved: '+fbName+' - Not Tested':'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Saved: '+ytName+' - Not Tested':'Not connected'; document.getElementById('tkStatus').innerText=tkKey?'Saved: '+tkName+' - Not Tested':'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Saved: '+cuName+' - Not Tested':'Not connected'; if(fbAuth){document.getElementById('fbAuthEmail').value=fbAuth; document.getElementById('fbAuthStatus').innerText='✅ Connected as '+fbAuth; document.getElementById('destFbAuth').innerText='Connected: '+fbAuth;} if(ytAuth){document.getElementById('ytAuthEmail').value=ytAuth; document.getElementById('ytAuthStatus').innerText='✅ Connected as '+ytAuth; document.getElementById('destYtAuth').innerText='Connected: '+ytAuth;} if(tkAuth){document.getElementById('tkAuthEmail').value=tkAuth; document.getElementById('tkAuthStatus').innerText='✅ Connected as '+tkAuth; document.getElementById('destTkAuth').innerText='Connected: '+tkAuth;} if(cuAuth){document.getElementById('cuAuthEmail').value=cuAuth; document.getElementById('cuAuthStatus').innerText='✅ Connected as '+cuAuth; document.getElementById('destCuAuth').innerText='Connected: '+cuAuth;} }
+        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey,fbAuth,ytAuth,cuAuth){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Saved: '+fbName+' - Not Tested':'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Saved: '+ytName+' - Not Tested':'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Saved: '+cuName+' - Not Tested':'Not connected'; if(fbAuth){document.getElementById('fbAuthEmail').value=fbAuth; document.getElementById('fbAuthStatus').innerText='✅ Connected as '+fbAuth; document.getElementById('destFbAuth').innerText='Connected: '+fbAuth;} if(ytAuth){document.getElementById('ytAuthEmail').value=ytAuth; document.getElementById('ytAuthStatus').innerText='✅ Connected as '+ytAuth; document.getElementById('destYtAuth').innerText='Connected: '+ytAuth;} if(cuAuth){document.getElementById('cuAuthEmail').value=cuAuth; document.getElementById('cuAuthStatus').innerText='✅ Connected as '+cuAuth; document.getElementById('destCuAuth').innerText='Connected: '+cuAuth;} }
         renderHistory();
         </script></body></html>
         """.trimIndent()
@@ -455,7 +440,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
         try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
-        try { rtmpCamera4?.stopStream() } catch (e: Exception) {}
     }
     inner class JsBridge {
         @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
@@ -474,17 +458,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val fbN = getDest("facebook", "name")
                 val ytK = getDest("youtube", "key")
                 val ytN = getDest("youtube", "name")
-                val tkN = getDest("tiktok", "name")
-                val tkU = getDest("tiktok", "url")
-                val tkK = getDest("tiktok", "key")
                 val cuN = getDest("custom", "name")
                 val cuU = getDest("custom", "url")
                 val cuK = getDest("custom", "key")
                 val fbA = getPlatformAuth("facebook")
                 val ytA = getPlatformAuth("youtube")
-                val tkA = getPlatformAuth("tiktok")
                 val cuA = getPlatformAuth("custom")
-                val args = listOf(fbK, fbN, ytK, ytN, tkN, tkU, tkK, cuN, cuU, cuK, fbA, ytA, tkA, cuA)
+                val args = listOf(fbK, fbN, ytK, ytN, cuN, cuU, cuK, fbA, ytA, cuA)
                     .joinToString(",") { JSONObject.quote(it) }
                 webView.evaluateJavascript("fillDests($args);", null)
             }
@@ -498,7 +478,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (isLive || pendingLive) return
         val dests = destsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (dests.isEmpty()) { Toast.makeText(this, "Tick at least 1 destination", Toast.LENGTH_LONG).show(); return }
-        pendingLive = true; fbOk = false; ytOk = false; customOk = false; tiktokOk = false
+        pendingLive = true; fbOk = false; ytOk = false; customOk = false
         val rot = CameraHelper.getCameraOrientation(this)
         if (dests.contains("facebook")) {
             val key = getDest("facebook", "key")
@@ -524,25 +504,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 } catch (e: Exception) { Toast.makeText(this, "YouTube failed: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
-        if (dests.contains("tiktok")) {
-            val key = getDest("tiktok", "key")
-            val url = getDest("tiktok", "url")
-            if (key.isBlank()) { Toast.makeText(this, "TikTok key missing - save it in Channels", Toast.LENGTH_LONG).show() }
-            else {
-                try {
-                    val cam4 = rtmpCamera4 ?: return
-                    try { cam4.prepareAudio() } catch (e: Exception) {}
-                    if (!cam4.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "TikTok encoder failed", Toast.LENGTH_LONG).show() }
-                    else {
-                        val base = if (url.isNotBlank()) url.trim().removeSuffix("/") else "rtmp://rtmp-push.tiktok.com/live"
-                        cam4.startStream("$base/${key.trim()}")
-                    }
-                } catch (e: Exception) { Toast.makeText(this, "TikTok failed: ${e.message}", Toast.LENGTH_LONG).show() }
-            }
-        }
         if (dests.contains("custom")) {
             val url = getDest("custom", "url"); val key = getDest("custom", "key")
-            if (url.isBlank() || key.isBlank()) { Toast.makeText(this, "Custom RTMP URL + Key missing", Toast.LENGTH_LONG).show() }
+            if (url.isBlank() || key.isBlank()) { Toast.makeText(this, "Custom RTMP URL + Key missing - For TikTok / Twitch / Kick paste URL + Key", Toast.LENGTH_LONG).show() }
             else {
                 try {
                     val cam3 = rtmpCamera3 ?: return
@@ -559,8 +523,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
-        try { rtmpCamera4?.stopStream() } catch (e: Exception) {}
-        isLive = false; pendingLive = false; fbOk = false; ytOk = false; customOk = false; tiktokOk = false
+        isLive = false; pendingLive = false; fbOk = false; ytOk = false; customOk = false
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
@@ -570,6 +533,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDisconnect() { runOnUiThread { fbOk = false } }
     override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
     override fun onAuthSuccess() {}
-    private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && !tiktokOk && pendingLive && !isLive) { } }
+    private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive && !isLive) { } }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
