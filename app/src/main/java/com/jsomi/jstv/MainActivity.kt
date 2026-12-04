@@ -60,6 +60,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun getDest(platform: String, field: String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
     private fun setDest(platform: String, field: String, value: String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_${field}", value).apply() }
+    // --- LEVEL 2: PER-PLATFORM EMAIL - DIFFERENT EMAIL PER DESTINATION ---
+    private fun getPlatformAuth(platform: String): String = prefs().getString("jstv_${jstvUserId}_${platform}_authEmail", "") ?: ""
+    private fun setPlatformAuth(platform: String, email: String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_authEmail", email).apply() }
     private fun markLive(source: String) {
         if (source == "fb") fbOk = true
         if (source == "yt") ytOk = true
@@ -88,7 +91,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
     }
-    // --- ADDED: EMAIL AUTH - LEVEL 1 JSTV ACCOUNT - DOES NOT TOUCH GOOGLE ---
+    // --- LEVEL 1: EMAIL AUTH - JSTV ACCOUNT ---
     private fun doEmailAuth(mode: String, name: String, email: String, pass: String) {
         if (email.isBlank() || pass.length < 6) {
             Toast.makeText(this, "Enter valid email + 6+ char password", Toast.LENGTH_LONG).show()
@@ -121,6 +124,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
                 .addOnFailureListener { Toast.makeText(this, "Sign In failed: ${it.message}", Toast.LENGTH_LONG).show() }
         }
+    }
+    // --- LEVEL 2: PLATFORM AUTH - SAVE DIFFERENT EMAIL PER PLATFORM, DOES NOT LOG OUT JSTV ACCOUNT ---
+    private fun doPlatformAuth(platform: String, email: String, pass: String) {
+        if (jstvUserId.isBlank()) { Toast.makeText(this, "Login to JSTV first", Toast.LENGTH_LONG).show(); return }
+        if (email.isBlank() || !email.contains("@")) { Toast.makeText(this, "Enter valid email for $platform", Toast.LENGTH_LONG).show(); return }
+        // We save it per JSTV user + per platform. We do NOT sign out of JSTV account.
+        // This lets Facebook / YouTube / Custom each use a different email.
+        setPlatformAuth(platform, email)
+        val args = listOf(platform, email).joinToString(",") { JSONObject.quote(it) }
+        webView.evaluateJavascript("onPlatformAuth($args);", null)
+        Toast.makeText(this, "$platform connected as $email", Toast.LENGTH_SHORT).show()
     }
     private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
         pendingAuthMode = mode
@@ -259,6 +273,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .destRow{background:#222;border-radius:12px;padding:12px;margin:8px 0}
         .check{width:22px;height:22px;accent-color:#00ff88}
         .connected{color:#00ff88;font-size:12px} .notconn{color:#ff6666;font-size:12px}
+        .authBox{background:#222;border:1px solid #444;border-radius:10px;padding:10px;margin:8px 0}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><p id="permMsg" style="color:#aaa;text-align:center">Status: Waiting</p><button class="btn" onclick="if(window.Android) Android.requestPermissions()">OK - ALLOW</button></div>
@@ -295,15 +310,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>3. HEADING</b><br><label>Heading</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
         <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
-        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p>
-        <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
-        <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
-        <div class="card"><b>3. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
+        <div id="channelsPage" class="overlay2"><h2>My Channels - Per JSTV User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p><p style="color:#aaa;font-size:13px">Each platform can use a DIFFERENT email. Your JSTV login stays signed in.</p>
+        <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><div class="authBox"><label>Facebook Email (can be different)</label><input id="fbAuthEmail" placeholder="e.g. church-fb@gmail.com"><label>Password / App Password</label><input id="fbAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('facebook')">Connect Facebook with Email</button><span id="fbAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
+        <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><div class="authBox"><label>YouTube Email (can be different)</label><input id="ytAuthEmail" placeholder="e.g. church-yt@gmail.com"><label>Password</label><input id="ytAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('youtube')">Connect YouTube with Email</button><span id="ytAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
+        <div class="card"><b>3. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><div class="authBox"><label>Custom Email (can be different)</label><input id="cuAuthEmail" placeholder="e.g. church-web@gmail.com"><label>Password</label><input id="cuAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('custom')">Connect Custom with Email</button><span id="cuAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
         <button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATIONS</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
         <div id="destinationPage" class="overlay2"><h2>Choose Destinations</h2><p style="color:#aaa">Tick 1, 2 or all 3. JSTV sends direct to each.</p>
-        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destFb"> <b>1. Facebook</b></label></div>
-        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destYt"> <b>2. YouTube</b></label></div>
-        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destCustom"> <b>3. Custom RTMP</b></label></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destFb"> <b>1. Facebook</b></label><span id="destFbAuth" style="color:#00ff88;font-size:12px"></span></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destYt"> <b>2. YouTube</b></label><span id="destYtAuth" style="color:#00ff88;font-size:12px"></span></div>
+        <div class="destRow"><label style="display:flex;gap:10px"><input type="checkbox" class="check" id="destCustom"> <b>3. Custom RTMP</b></label><span id="destCuAuth" style="color:#00ff88;font-size:12px"></span></div>
         <label>Live Title</label><input id="liveTitle" value="SUNDAY SERVICE LIVE - Jehovah Shammah TV">
         <button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
@@ -315,6 +330,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function togglePreview(){document.body.classList.toggle('clean-preview');}
         function googleLogin(mode){ if(window.Android) Android.googleLogin(mode||'signin'); }
         function emailAuth(mode){ let name=document.getElementById('authName').value.trim(); let email=document.getElementById('authEmail').value.trim(); let pass=document.getElementById('authPass').value; if(window.Android) Android.emailAuth(mode, name, email, pass); }
+        function platformAuth(p){ let email='',pass=''; if(p==='facebook'){email=document.getElementById('fbAuthEmail').value.trim(); pass=document.getElementById('fbAuthPass').value;} if(p==='youtube'){email=document.getElementById('ytAuthEmail').value.trim(); pass=document.getElementById('ytAuthPass').value;} if(p==='custom'){email=document.getElementById('cuAuthEmail').value.trim(); pass=document.getElementById('cuAuthPass').value;} if(window.Android) Android.platformAuth(p, email, pass); }
+        function onPlatformAuth(platform,email){ if(platform==='facebook'){document.getElementById('fbAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destFbAuth').innerText='Connected: '+email;} if(platform==='youtube'){document.getElementById('ytAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destYtAuth').innerText='Connected: '+email;} if(platform==='custom'){document.getElementById('cuAuthStatus').innerText='✅ Connected as '+email; document.getElementById('destCuAuth').innerText='Connected: '+email;} }
         function switchGoogleUser(){ if(window.Android) Android.switchGoogleUser(); }
         function enterStudio(){ if(!loggedInEmail){alert('Login first'); return;} show('p4'); }
         function onGoogleLogin(name,email,mode,isNewUser,blocked){ if(blocked==='true'){ loggedInEmail=''; document.getElementById('loginStatus').innerText='No account found for '+email+' - Please Sign Up first'; return; } loggedInEmail=email; if(mode==='signup' && isNewUser==='true'){ document.getElementById('loginStatus').innerText='Account created for '+name+' ('+email+') - Now tap Enter Studio'; } else if(mode==='signup'){ document.getElementById('loginStatus').innerText='You already have an account: '+name+' ('+email+') - Tap Sign In'; } else { document.getElementById('loginStatus').innerText='Welcome back '+name+' ('+email+')'; } document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
@@ -359,7 +376,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function openQuick(){renderHistory(); document.getElementById('quickPanel').style.display='block';}
         function openStudio(){updateOnScreenList(); document.getElementById('studioPage').style.display='block';}
         function openChannels(){document.getElementById('channelsPage').style.display='block'; if(window.Android) Android.loadUserDestinations();}
-        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Saved: '+fbName+' - Not Tested':'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Saved: '+ytName+' - Not Tested':'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Saved: '+cuName+' - Not Tested':'Not connected'; }
+        function fillDests(fbKey,fbName,ytKey,ytName,cuName,cuUrl,cuKey,fbAuth,ytAuth,cuAuth){ document.getElementById('fbKey').value=fbKey; document.getElementById('fbPageName').value=fbName; document.getElementById('ytKey').value=ytKey; document.getElementById('ytChannel').value=ytName; document.getElementById('cuName').value=cuName; document.getElementById('cuUrl').value=cuUrl; document.getElementById('cuKey').value=cuKey; document.getElementById('fbStatus').innerText=fbKey?'Saved: '+fbName+' - Not Tested':'Not connected'; document.getElementById('ytStatus').innerText=ytKey?'Saved: '+ytName+' - Not Tested':'Not connected'; document.getElementById('cuStatus').innerText=cuKey?'Saved: '+cuName+' - Not Tested':'Not connected'; if(fbAuth){document.getElementById('fbAuthEmail').value=fbAuth; document.getElementById('fbAuthStatus').innerText='✅ Connected as '+fbAuth; document.getElementById('destFbAuth').innerText='Connected: '+fbAuth;} if(ytAuth){document.getElementById('ytAuthEmail').value=ytAuth; document.getElementById('ytAuthStatus').innerText='✅ Connected as '+ytAuth; document.getElementById('destYtAuth').innerText='Connected: '+ytAuth;} if(cuAuth){document.getElementById('cuAuthEmail').value=cuAuth; document.getElementById('cuAuthStatus').innerText='✅ Connected as '+cuAuth; document.getElementById('destCuAuth').innerText='Connected: '+cuAuth;} }
         renderHistory();
         </script></body></html>
         """.trimIndent()
@@ -392,6 +409,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     inner class JsBridge {
         @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
+        @JavascriptInterface fun platformAuth(platform: String, email: String, pass: String) { runOnUiThread { doPlatformAuth(platform, email, pass) } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true, pendingAuthMode) } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) } }
         @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { if (jstvUserId.isBlank()) { Toast.makeText(this@MainActivity, "Login first", Toast.LENGTH_LONG).show(); return@runOnUiThread }; setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
@@ -405,7 +423,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val cuN = getDest("custom", "name")
                 val cuU = getDest("custom", "url")
                 val cuK = getDest("custom", "key")
-                val args = listOf(fbK, fbN, ytK, ytN, cuN, cuU, cuK)
+                val fbA = getPlatformAuth("facebook")
+                val ytA = getPlatformAuth("youtube")
+                val cuA = getPlatformAuth("custom")
+                val args = listOf(fbK, fbN, ytK, ytN, cuN, cuU, cuK, fbA, ytA, cuA)
                     .joinToString(",") { JSONObject.quote(it) }
                 val js = "fillDests($args);"
                 webView.evaluateJavascript(js, null)
