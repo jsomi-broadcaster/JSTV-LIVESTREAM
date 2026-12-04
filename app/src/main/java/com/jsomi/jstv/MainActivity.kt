@@ -106,7 +106,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 jstvUserName = data.optString("name")
                 runOnUiThread {
                     Toast.makeText(this@MainActivity, "Signed in as $jstvUserEmail", Toast.LENGTH_SHORT).show()
-                    webView.evaluateJavascript("onGoogleLogin('${jstvUserName.replace("'", "")}','${jstvUserEmail}');", null)
+                    val loginArgs = listOf(jstvUserName, jstvUserEmail).joinToString(",") { JSONObject.quote(it) }
+                    val loginJs = "onGoogleLogin($loginArgs);"
+                    webView.evaluateJavascript(loginJs, null)
                 }
             } catch (e: GetCredentialException) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() }
@@ -311,17 +313,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
         @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
-        @JavascriptInterface fun loadUserDestinations() { runOnUiThread {
-            val fbK = getDest("facebook", "key")
-            val fbN = getDest("facebook", "name")
-            val ytK = getDest("youtube", "key")
-            val ytN = getDest("youtube", "name")
-            val cuN = getDest("custom", "name")
-            val cuU = getDest("custom", "url")
-            val cuK = getDest("custom", "key")
-            val js = "fillDests('" + fbK + "','" + fbN + "','" + ytK + "','" + ytN + "','" + cuN + "','" + cuU + "','" + cuK + "');"
-            webView.evaluateJavascript(js, null)
-        } }
+        @JavascriptInterface
+        fun loadUserDestinations() {
+            runOnUiThread {
+                val fbK = getDest("facebook", "key")
+                val fbN = getDest("facebook", "name")
+                val ytK = getDest("youtube", "key")
+                val ytN = getDest("youtube", "name")
+                val cuN = getDest("custom", "name")
+                val cuU = getDest("custom", "url")
+                val cuK = getDest("custom", "key")
+                val args = listOf(fbK, fbN, ytK, ytN, cuN, cuU, cuK)
+                    .joinToString(",") { JSONObject.quote(it) }
+                val js = "fillDests($args);"
+                webView.evaluateJavascript(js, null)
+            }
+        }
         @JavascriptInterface fun startLiveMulti(destsCsv: String, title: String) { runOnUiThread { startRealMulti(destsCsv) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
