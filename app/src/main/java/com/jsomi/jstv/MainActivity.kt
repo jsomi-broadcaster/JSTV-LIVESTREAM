@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
-        if (perms.values.all { it }) { permGranted = true; webView.evaluateJavascript("onPermGranted()", null); openGlView.post { startCameraPreview() } } else { permGranted = false; webView.evaluateJavascript("onPermDenied()", null); Toast.makeText(this, "Camera & Mic permissions are required - No Skip", Toast.LENGTH_LONG).show() }
+        if (perms.values.all { it }) { permGranted = true; if (::webView.isInitialized) webView.evaluateJavascript("onPermGranted()", null); if (::openGlView.isInitialized) openGlView.post { startCameraPreview() } } else { permGranted = false; if (::webView.isInitialized) webView.evaluateJavascript("onPermDenied()", null); Toast.makeText(this, "Camera & Mic permissions are required - No Skip", Toast.LENGTH_LONG).show() }
     }
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun getDest(platform: String, field: String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
@@ -75,18 +75,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube CONNECTED", Toast.LENGTH_SHORT).show() } }
         override fun onConnectionFailed(reason: String) { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); markLive("yt") } } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytOk) { ytOk = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); markLive("yt") } } }
         override fun onDisconnect() { ytOk = false }
-        override fun onAuthError() { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
+        override fun onAuthError() { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkAllFailed() } }
         override fun onAuthSuccess() {}
     }
     private val customChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP CONNECTED", Toast.LENGTH_SHORT).show() } }
         override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom RTMP FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { customOk = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
         override fun onDisconnect() { customOk = false }
-        override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom RTMP AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
+        override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom RTMP AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkAllFailed() } }
         override fun onAuthSuccess() {}
     }
     private fun isValidEmail(e: String): Boolean = e.contains("@") && e.contains(".") && e.length > 5
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             webView.evaluateJavascript("onGoogleLogin($args);", null)
         }
     }
-        private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
+    private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
         pendingAuthMode = mode
         val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -341,7 +341,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>3. HEADING</b><br><label>Heading</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
         <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
-                <div id="channelsPage" class="overlay2"><h2>My Channels - Per JSTV User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p><p style="color:#aaa;font-size:13px">Facebook + YouTube are built-in. Everything else - TikTok, Twitch, Kick, Website - use Custom RTMP below. Just paste RTMP URL + Key from that app.</p>
+        <div id="channelsPage" class="overlay2"><h2>My Channels - Per JSTV User</h2><p id="channelsUser" style="color:#00ff88">User: Not signed in - Login required</p><p style="color:#aaa;font-size:13px">Facebook + YouTube are built-in. Everything else - TikTok, Twitch, Kick, Website - use Custom RTMP below. Just paste RTMP URL + Key from that app.</p>
         <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><div class="authBox"><label>Facebook Email (can be different)</label><input id="fbAuthEmail" placeholder="e.g. church-fb@gmail.com"><label>Password</label><input id="fbAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('facebook')">Connect Facebook with Email</button><span id="fbAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
         <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><div class="authBox"><label>YouTube Email (can be different)</label><input id="ytAuthEmail" placeholder="e.g. church-yt@gmail.com"><label>Password</label><input id="ytAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('youtube')">Connect YouTube with Email</button><span id="ytAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
         <div class="card"><b>3. Custom RTMP - For TikTok / Twitch / Kick / Website / Any App</b><br><span id="cuStatus" class="notconn">Not connected</span><br><p style="color:#aaa;font-size:12px">Example: For TikTok - open TikTok Live Studio, copy RTMP URL + Stream Key, paste here. Same for Twitch, Kick, etc.</p><div class="authBox"><label>Custom Email (can be different)</label><input id="cuAuthEmail" placeholder="e.g. church-tiktok@gmail.com"><label>Password</label><input id="cuAuthPass" type="password" placeholder="Password"><button class="btn btn-blue" onclick="platformAuth('custom')">Connect Custom with Email</button><span id="cuAuthStatus" style="color:#00ff88;font-size:13px"></span></div><label>Name - e.g. TikTok / Twitch / Kick / Website</label><input id="cuName" placeholder="e.g. TikTok - @jstv"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://... - from TikTok / Twitch / Kick"><label>Stream Key</label><input id="cuKey" placeholder="Stream Key - from TikTok / Twitch / Kick"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
@@ -354,8 +354,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
         let permGrantedJS=false; let loggedInEmail='';
-        function show(id){if(id==='p3' && !permGrantedJS){alert('Grant Camera & Mic first - No Skip'); return;} if(id==='p4' && !loggedInEmail){alert('Real login required first'); return;} document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
-        function show(id){if(id==='p4' && !loggedInEmail){alert('Real login required first'); return;}
+        function show(id){if(id==='p4' && !loggedInEmail){alert('Real login required first'); return;} document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
+        function onPermGranted(){permGrantedJS=true; document.getElementById('permMsg').innerText='Granted ✅'; show('p3'); if(window.Android) Android.tryAutoLogin();}
         function onPermDenied(){permGrantedJS=false; document.getElementById('permMsg').innerText='Denied ❌ - Tap ALLOW again. No Skip.';}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
@@ -529,9 +529,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ Facebook CONNECTED", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
-    override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !fbOk) { runOnUiThread { Toast.makeText(this, "✅ Facebook RECEIVING", Toast.LENGTH_SHORT).show(); markLive("fb") } } }
+    override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !fbOk) { fbOk = true; runOnUiThread { Toast.makeText(this, "✅ Facebook RECEIVING", Toast.LENGTH_SHORT).show(); markLive("fb") } } }
     override fun onDisconnect() { runOnUiThread { fbOk = false } }
-    override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
+    override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkAllFailed() } }
     override fun onAuthSuccess() {}
     private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive && !isLive) { } }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
