@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (!isLive) {
             isLive = true; pendingLive = false
             Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show()
-            webView.evaluateJavascript("onRealLive();", null)
+            if (::webView.isInitialized) webView.evaluateJavascript("onRealLive();", null)
         }
     }
     private val ytChecker = object : ConnectChecker {
@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val lastUid = prefs().getString("last_jstv_uid", "") ?: ""
         val lastEmail = prefs().getString("last_jstv_email", "") ?: ""
         val lastName = prefs().getString("last_jstv_name", "") ?: ""
-        val fbUser = firebaseAuth.currentUser
+        val fbUser = try { firebaseAuth.currentUser } catch (e: Exception) { null }
         if (lastUid.isNotBlank() && fbUser != null && fbUser.uid == lastUid) {
             jstvUserId = lastUid; jstvUserEmail = lastEmail; jstvUserName = lastName
             val args = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }
@@ -249,9 +249,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        rtmpCamera = RtmpCamera2(openGlView, this)
-        rtmpCamera2 = RtmpCamera2(openGlView, ytChecker)
-        rtmpCamera3 = RtmpCamera2(openGlView, customChecker)
+        try { rtmpCamera = RtmpCamera2(openGlView, this) } catch (e: Exception) { rtmpCamera = null }
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { permGranted = true; openGlView.post { startCameraPreview() } }
         val html = """
@@ -425,15 +423,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (cam.isOnPreview) return
             val rot = CameraHelper.getCameraOrientation(this)
             cam.startPreview(currentFacing, 1280, 720, rot)
-        } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
+        } catch (e: Exception) { try { openGlView.postDelayed({ startCameraPreview() }, 500) } catch (e2: Exception) {} }
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isLive) return
         try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
-        openGlView.postDelayed({ startCameraPreview() }, 300)
+        try { openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {}
     }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); try { openGlView.post { startCameraPreview() } } catch (e: Exception) {} }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
     override fun onDestroy() {
         super.onDestroy()
@@ -449,7 +447,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun tryAutoLogin() { runOnUiThread { tryAutoLogin() } }
         @JavascriptInterface fun platformAuth(platform: String, email: String, pass: String) { runOnUiThread { doPlatformAuth(platform, email, pass) } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true, pendingAuthMode) } }
-        @JavascriptInterface fun requestPermissions() { runOnUiThread { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) } }
+        @JavascriptInterface fun requestPermissions() { runOnUiThread { try { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) } catch (e: Exception) {} } }
         @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { if (jstvUserId.isBlank()) { Toast.makeText(this@MainActivity, "Login first", Toast.LENGTH_LONG).show(); return@runOnUiThread }; setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface
         fun loadUserDestinations() {
@@ -497,6 +495,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (key.isBlank()) { Toast.makeText(this, "YouTube key missing - save it in Channels", Toast.LENGTH_LONG).show() }
             else {
                 try {
+                    if (rtmpCamera2 == null) { try { rtmpCamera2 = RtmpCamera2(openGlView, ytChecker) } catch (e: Exception) { rtmpCamera2 = null } }
                     val cam2 = rtmpCamera2 ?: return
                     try { cam2.prepareAudio() } catch (e: Exception) {}
                     if (!cam2.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "YouTube encoder failed", Toast.LENGTH_LONG).show() }
@@ -509,6 +508,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (url.isBlank() || key.isBlank()) { Toast.makeText(this, "Custom RTMP URL + Key missing - For TikTok / Twitch / Kick paste URL + Key", Toast.LENGTH_LONG).show() }
             else {
                 try {
+                    if (rtmpCamera3 == null) { try { rtmpCamera3 = RtmpCamera2(openGlView, customChecker) } catch (e: Exception) { rtmpCamera3 = null } }
                     val cam3 = rtmpCamera3 ?: return
                     try { cam3.prepareAudio() } catch (e: Exception) {}
                     if (!cam3.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Custom encoder failed", Toast.LENGTH_LONG).show() }
@@ -517,14 +517,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
         }
         Toast.makeText(this, "CONNECTING TO SELECTED...", Toast.LENGTH_SHORT).show()
-        openGlView.postDelayed({ if (pendingLive && !isLive) { pendingLive = false; stopRealStream(); webView.evaluateJavascript("onRealFailed();", null) } }, 15000)
+        try { openGlView.postDelayed({ if (pendingLive && !isLive) { pendingLive = false; stopRealStream(); if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }, 15000) } catch (e: Exception) {}
     }
     private fun stopRealStream() {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
         isLive = false; pendingLive = false; fbOk = false; ytOk = false; customOk = false
-        openGlView.postDelayed({ startCameraPreview() }, 300)
+        try { openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {}
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ Facebook CONNECTED", Toast.LENGTH_SHORT).show() } }
@@ -534,5 +534,5 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkAllFailed() } }
     override fun onAuthSuccess() {}
     private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive && !isLive) { } }
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
