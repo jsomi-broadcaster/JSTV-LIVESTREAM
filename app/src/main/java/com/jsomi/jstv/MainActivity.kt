@@ -312,7 +312,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
         @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface fun loadUserDestinations() { runOnUiThread {
-            val js = "fillDests('${getDest("facebook", "key")}','${getDest("facebook", "name")}','${getDest("youtube", "key")}','${getDest("youtube", "name")}','${getDest("custom", "name")}','${getDest("custom", "url")}','${getDest("custom", "key")}');"
+            val fbK = getDest("facebook", "key")
+            val fbN = getDest("facebook", "name")
+            val ytK = getDest("youtube", "key")
+            val ytN = getDest("youtube", "name")
+            val cuN = getDest("custom", "name")
+            val cuU = getDest("custom", "url")
+            val cuK = getDest("custom", "key")
+            val js = "fillDests('" + fbK + "','" + fbN + "','" + ytK + "','" + ytN + "','" + cuN + "','" + cuU + "','" + cuK + "');"
             webView.evaluateJavascript(js, null)
         } }
         @JavascriptInterface fun startLiveMulti(destsCsv: String, title: String) { runOnUiThread { startRealMulti(destsCsv) } }
