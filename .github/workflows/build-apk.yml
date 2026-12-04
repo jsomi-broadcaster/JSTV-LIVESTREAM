@@ -11,19 +11,24 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
-      - name: Create Debug Keystore
+        uses: actions/setup-gradle@v3
+      - name: Restore Fixed Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/.android/debug.keystore
+          key: fixed-debug-keystore-v1
+      - name: Create Debug Keystore if missing
         run: |
-          mkdir -p ~/.config/.android
-          keytool -genkey -v -keystore ~/.config/.android/debug.keystore -storepass android -alias AndroidDebugKey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f ~/.config/.android/debug.keystore ]; then
+            mkdir -p ~/.config/.android
+            keytool -genkey -v -keystore ~/.config/.android/debug.keystore -storepass android -alias AndroidDebugKey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Using locked keystore - SHA will NOT change"
+          fi
       - name: Get SHA1
         run: gradle signingReport
       - name: Build APK
         run: gradle assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: debug-keystore
-          path: ~/.config/.android/debug.keystore
       - uses: actions/upload-artifact@v4
         with:
           name: JSTV-APK
