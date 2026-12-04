@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <script>
         let permGrantedJS=false; let loggedInEmail='';
         function show(id){if(id==='p3' && !permGrantedJS){alert('Grant Camera & Mic first - No Skip'); return;} if(id==='p4' && !loggedInEmail){alert('Real login required first'); return;} document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
-        function onPermGranted(){permGrantedJS=true; document.getElementById('permMsg').innerText='Granted ✅'; show('p3'); if(window.Android) Android.tryAutoLogin();}
+        function show(id){if(id==='p4' && !loggedInEmail){alert('Real login required first'); return;}
         function onPermDenied(){permGrantedJS=false; document.getElementById('permMsg').innerText='Denied ❌ - Tap ALLOW again. No Skip.';}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
