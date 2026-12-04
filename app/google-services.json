@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "963989598148-2c501hkmm0d1s2e37o6aq92qhl114qvs.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jsomi.jstv",
+            "certificate_hash": "b1b4b06f1f0e53250a9d02b871df56355104813a"
+          }
+        },
+        {
           "client_id": "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com",
           "client_type": 3
         }
