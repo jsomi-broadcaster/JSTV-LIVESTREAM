@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -16,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
@@ -29,9 +31,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.security.SecureRandom
-import java.util.Base64
-
-// ONLY 3: 1 Facebook, 2 YouTube, 3 Custom RTMP
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
@@ -40,12 +39,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var rtmpCamera3: RtmpCamera2? = null // 3. Custom RTMP
     private var isLive = false
     private var pendingLive = false
-    private var fbReceiving = false
-    private var ytReceiving = false
-    private var customReceiving = false
+    private var fbOk = false
+    private var ytOk = false
+    private var customOk = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    // Multi-user: JSTV user = Google sub. All 3 destinations are per-user.
+    // --- Google Login - Multi-user ---
     private var jstvUserId = "guest"
     private var jstvUserEmail = ""
     private var jstvUserName = ""
@@ -53,50 +52,87 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
     }
+    // --- Per-user destinations: jstv_{googleSub}_{platform}_{field} ---
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
-    private fun getDest(platform:String, field:String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
-    private fun setDest(platform:String, field:String, value:String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_${field}", value).apply() }
-    private fun checkLiveState() {
-        if ((fbReceiving || ytReceiving || customReceiving) && !isLive) {
+    private fun getDest(platform: String, field: String): String = prefs().getString("jstv_${jstvUserId}_${platform}_${field}", "") ?: ""
+    private fun setDest(platform: String, field: String, value: String) { prefs().edit().putString("jstv_${jstvUserId}_${platform}_${field}", value).apply() }
+    private fun markLive(source: String) {
+        if (source == "fb") fbOk = true
+        if (source == "yt") ytOk = true
+        if (source == "custom") customOk = true
+        if (!isLive) {
             isLive = true; pendingLive = false
-            Toast.makeText(this, "✅ REAL LIVE - REACHING DESTINATION", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show()
             webView.evaluateJavascript("onRealLive();", null)
-        } else if (!fbReceiving && !ytReceiving && !customReceiving && isLive) {
-            isLive = false; webView.evaluateJavascript("onRealFailed();", null)
         }
     }
-    // 2. YouTube checker
     private val ytChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { ytReceiving = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytReceiving) { ytReceiving = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
-        override fun onDisconnect() { ytReceiving = false; runOnUiThread { checkLiveState() } }
-        override fun onAuthError() { runOnUiThread { ytReceiving = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube FAILED: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !ytOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ YouTube RECEIVING", Toast.LENGTH_SHORT).show(); markLive("yt") } } }
+        override fun onDisconnect() { ytOk = false }
+        override fun onAuthError() { runOnUiThread { ytOk = false; Toast.makeText(this@MainActivity, "❌ YouTube AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
     }
-    // 3. Custom RTMP checker
     private val customChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
-        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP CONNECTED", Toast.LENGTH_SHORT).show() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { customReceiving = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
-        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customReceiving) { customReceiving = true; runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RTMP RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
-        override fun onDisconnect() { customReceiving = false; runOnUiThread { checkLiveState() } }
-        override fun onAuthError() { runOnUiThread { customReceiving = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
+        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom CONNECTED", Toast.LENGTH_SHORT).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom FAILED: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !customOk) { runOnUiThread { Toast.makeText(this@MainActivity, "✅ Custom RECEIVING", Toast.LENGTH_SHORT).show(); markLive("custom") } } }
+        override fun onDisconnect() { customOk = false }
+        override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
+    }
+    // --- Google Login - Credential Manager - Quality ---
+    private fun doGoogleLogin(forcePicker: Boolean) {
+        val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(!forcePicker)
+            .setServerClientId("963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com")
+            .setAutoSelectEnabled(false)
+            .setNonce(nonce)
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
+        val cm = CredentialManager.create(this)
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val result = cm.getCredential(this@MainActivity, request)
+                val idToken = result.credential.data.getString("idToken") ?: ""
+                val payload = idToken.split(".")[1]
+                val data = JSONObject(String(Base64.decode(payload, Base64.URL_SAFE)))
+                jstvUserId = data.optString("sub")
+                jstvUserEmail = data.optString("email")
+                jstvUserName = data.optString("name")
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Signed in as $jstvUserEmail", Toast.LENGTH_SHORT).show()
+                    webView.evaluateJavascript("onGoogleLogin('${jstvUserName.replace("'", "")}','${jstvUserEmail}');", null)
+                }
+            } catch (e: GetCredentialException) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Login error: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         val root = FrameLayout(this)
-        openGlView = OpenGlView(this); openGlView.keepScreenOn = true
+        openGlView = OpenGlView(this)
+        openGlView.keepScreenOn = true
         root.addView(openGlView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.keepScreenOn = true
+        webView = WebView(this)
+        webView.setBackgroundColor(Color.TRANSPARENT)
+        webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
-        webView.settings.javaScriptEnabled = true; webView.settings.domStorageEnabled = true; webView.settings.databaseEnabled = true
-        webView.settings.mediaPlaybackRequiresUserGesture = false; webView.settings.allowFileAccess = true
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.databaseEnabled = true
+        webView.settings.mediaPlaybackRequiresUserGesture = false
+        webView.settings.allowFileAccess = true
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
@@ -128,16 +164,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .center{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;z-index:10}
         .ready{background:#fff;color:#000;border:0;padding:14px 40px;border-radius:30px;font-size:18px;font-weight:bold}
         .tabs{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-around;padding:14px 10px 22px;background:linear-gradient(transparent,rgba(0,0,0,.85));z-index:10}
+        .tabs button{border:0;background:transparent;color:#888;font-size:14px;font-weight:bold}.tabs button.on{color:#fff}
         .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:50;padding:20px;overflow-y:auto}
         .overlay2{display:none;position:fixed;inset:0;background:#111;z-index:60;padding:20px;overflow-y:auto}
         #liveBadge{display:none;position:fixed;top:14px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:30}
         #liveBar{display:none;position:fixed;top:12px;right:12px;gap:8px;z-index:30}
         #liveBar button{border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:13px}
-        #endBtn{background:red;color:#fff} #fileSwitchBtn{background:#fff;color:#000} #fileSwitchBtn.on{background:gold;color:#000}
+        #endBtn{background:red;color:#fff}
+        #fileSwitchBtn{background:#fff;color:#000}
+        #fileSwitchBtn.on{background:gold;color:#000}
         body.live-mode,body.clean-preview{overflow:hidden !important}
         body.live-mode .top,body.live-mode .center,body.live-mode .tabs,body.live-mode #studioPage,body.live-mode #channelsPage,body.live-mode #destinationPage,body.live-mode #quickPanel,body.clean-preview .top,body.clean-preview .center,body.clean-preview .tabs,body.clean-preview #studioPage,body.clean-preview #channelsPage,body.clean-preview #destinationPage,body.clean-preview #quickPanel{display:none !important}
         body.live-mode #p4,body.clean-preview #p4{padding:0 !important;position:fixed !important;inset:0 !important}
-        body.live-mode #liveBadge{display:block !important} body.live-mode #liveBar{display:flex !important}
+        body.live-mode #liveBadge{display:block !important;top:12px !important;left:12px !important;font-size:15px !important;padding:8px 14px !important}
+        body.live-mode #liveBar{display:flex !important;top:12px !important;right:12px !important}
         body.live-mode .drag,body.clean-preview .drag{display:block !important;z-index:25 !important}
         body.live-mode #ovLogo,body.clean-preview #ovLogo{display:flex !important}
         body.live-mode #ovTitle,body.clean-preview #ovTitle{display:block !important}
@@ -172,18 +212,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="ovHeading" class="drag" style="display:none;top:240px;left:14px;background:rgba(0,0,0,.7);padding:10px 14px;border-radius:8px;text-align:center" onclick="selectOv('ovHeading')"><b id="ovHeadingText" contenteditable="true" style="font-size:22px">SUNDAY SERVICE LIVE</b></div>
         <div id="ovScroll" class="drag" style="display:none;bottom:200px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;overflow:hidden" onclick="selectOv('ovScroll')"><div class="scrollInner" id="ovScrollText" contenteditable="true" style="font-size:15px">📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - 📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - </div></div>
         <div id="ovFile" class="drag" style="display:none;top:300px;left:14px;background:#222;padding:10px;border-radius:12px;text-align:center" onclick="selectOv('ovFile')"><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
-        <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div><div class="tabs"><button class="on">LIVE</button></div></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Guest</p><h3>Live History</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2>
-        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL</button></div>
-        <div class="card"><b>1. LOGO</b><br><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove</button></div>
-        <div class="card"><b>2. TITLE</b><br><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value"><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove</button></div>
-        <div class="card"><b>3. HEADING</b><br><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
-        <div class="card"><b>4. SCROLLING TEXT</b><br><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
-        <div class="card"><b>5. FILES</b><br><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
-        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Guest</p>
-        <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - from facebook.com/live/producer"><label>Facebook Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
-        <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - from youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
+        <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
+        <div class="tabs"><button class="on">LIVE</button></div></div>
+        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Guest</p><h3>Live History - Saved</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
+        <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2><p style="color:#aaa">Tap ADD TO SCREEN to show. Drag it on screen.</p>
+        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL From Screen</button></div>
+        <div class="card"><b>1. LOGO</b><br><label>Logo Text</label><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><label>Choose Logo File</label><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><label>Background</label><input type="color" value="#FFD700" oninput="setOvBg('ovLogo',this.value)"><label>Text Color</label><input type="color" value="#000000" oninput="setOvColor('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove</button></div>
+        <div class="card"><b>2. TITLE</b><br><label>Title</label><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value"><label>Subtitle</label><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value"><label>Size</label><input type="range" min="12" max="40" value="18" oninput="setOvFont('ovTitleText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove</button></div>
+        <div class="card"><b>3. HEADING</b><br><label>Heading</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove</button></div>
+        <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove</button></div>
+        <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove</button></div></div>
+        <div id="channelsPage" class="overlay2"><h2>My Channels - Per Google User</h2><p id="channelsUser" style="color:#00ff88">User: Guest - Connect once, then 1-tap live</p>
+        <div class="card"><b>1. Facebook</b><br><span id="fbStatus" class="notconn">Not connected</span><br><label>Facebook Stream Key</label><input id="fbKey" placeholder="Paste Facebook Key - facebook.com/live/producer"><label>Page Name</label><input id="fbPageName" placeholder="e.g. Mtume Kevin Liyayi"><button class="btn btn-green" onclick="saveDest('facebook')">Save Facebook</button></div>
+        <div class="card"><b>2. YouTube</b><br><span id="ytStatus" class="notconn">Not connected</span><br><label>YouTube Stream Key</label><input id="ytKey" placeholder="Paste YouTube Key - youtube.com/live"><label>Channel Name</label><input id="ytChannel" placeholder="e.g. MTUME KEVIN LIYAYI"><button class="btn btn-green" onclick="saveDest('youtube')">Save YouTube</button></div>
         <div class="card"><b>3. Custom RTMP</b><br><span id="cuStatus" class="notconn">Not connected</span><br><label>Name</label><input id="cuName" placeholder="e.g. Church Website / Twitch / Kick"><label>RTMP URL</label><input id="cuUrl" placeholder="rtmp://... or rtmps://..."><label>Stream Key</label><input id="cuKey" placeholder="Stream Key"><button class="btn btn-green" onclick="saveDest('custom')">Save Custom RTMP</button></div>
         <button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATIONS</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
         <div id="destinationPage" class="overlay2"><h2>Choose Destinations</h2><p style="color:#aaa">Tick 1, 2 or all 3. JSTV sends direct to each.</p>
@@ -266,72 +307,58 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
     override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} try { rtmpCamera2?.stopStream() } catch (e: Exception) {} try { rtmpCamera3?.stopStream() } catch (e: Exception) {} }
-    private fun doGoogleLogin(forcePicker:Boolean) {
-        val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
-        val googleIdOption = GetGoogleIdOption.Builder().setFilterByAuthorizedAccounts(!forcePicker).setServerClientId("YOUR_WEB_CLIENT_ID.apps.googleusercontent.com").setAutoSelectEnabled(false).setNonce(nonce).build()
-        val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
-        val cm = CredentialManager.create(this)
-        CoroutineScope(Dispatchers.Main).launch {
-            try {
-                val result = cm.getCredential(this@MainActivity, request)
-                val cred = result.credential
-                val data = JSONObject(String(Base64.getUrlDecoder().decode(cred.data.getString("idToken").split(".")[1])))
-                jstvUserId = data.optString("sub"); jstvUserEmail = data.optString("email"); jstvUserName = data.optString("name")
-                runOnUiThread { webView.evaluateJavascript("onGoogleLogin('${jstvUserName.replace("'","")}','${jstvUserEmail}');", null); Toast.makeText(this@MainActivity, "Signed in as $jstvUserEmail", Toast.LENGTH_SHORT).show() }
-            } catch (e: GetCredentialException) { runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() } }
-        }
-    }
     inner class JsBridge {
         @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
-        @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(androidx.credentials.ClearCredentialStateRequest()) } catch(e:Exception){} }; doGoogleLogin(true) } }
-        @JavascriptInterface fun saveDest(p:String, url:String, key:String, name:String) { runOnUiThread { setDest(p,"url",url); setDest(p,"key",key); setDest(p,"name",name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
+        @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface fun loadUserDestinations() { runOnUiThread {
-            val js = "fillDests('${getDest("facebook","key")}','${getDest("facebook","name")}','${getDest("youtube","key")}','${getDest("youtube","name")}','${getDest("custom","name")}','${getDest("custom","url")}','${getDest("custom","key")}');"
+            val js = "fillDests('${getDest("facebook", "key")}','${getDest("facebook", "name")}','${getDest("youtube", "key")}','${getDest("youtube", "name")}','${getDest("custom", "name")}','${getDest("custom", "url")}','${getDest("custom", "key")}');"
             webView.evaluateJavascript(js, null)
         } }
-        @JavascriptInterface fun startLiveMulti(destsCsv:String, title:String) { runOnUiThread { startRealMulti(destsCsv) } }
+        @JavascriptInterface fun startLiveMulti(destsCsv: String, title: String) { runOnUiThread { startRealMulti(destsCsv) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera(); rtmpCamera2?.switchCamera(); rtmpCamera3?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
     }
-    private fun startRealMulti(destsCsv:String) {
+    private fun startRealMulti(destsCsv: String) {
         if (isLive || pendingLive) return
         val dests = destsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (dests.isEmpty()) { Toast.makeText(this, "Tick at least 1 destination", Toast.LENGTH_LONG).show(); return }
-        fbReceiving = false; ytReceiving = false; customReceiving = false; pendingLive = true
+        pendingLive = true; fbOk = false; ytOk = false; customOk = false
         val rot = CameraHelper.getCameraOrientation(this)
-        // 1. Facebook - direct RTMP, 1500 kbps
         if (dests.contains("facebook")) {
-            val key = getDest("facebook","key")
+            val key = getDest("facebook", "key")
             if (key.isBlank()) { Toast.makeText(this, "Facebook key missing - save it in Channels", Toast.LENGTH_LONG).show() }
             else {
-                val cam = rtmpCamera ?: return
-                if (!cam.prepareAudio()) { Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
-                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Facebook encoder failed", Toast.LENGTH_LONG).show() }
-                else cam.startStream("rtmps://live-api-s.facebook.com:443/rtmp/${key.trim()}")
+                try {
+                    val cam = rtmpCamera ?: return
+                    if (!cam.prepareAudio()) { Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
+                    if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Facebook encoder failed", Toast.LENGTH_LONG).show() }
+                    else cam.startStream("rtmps://live-api-s.facebook.com:443/rtmp/${key.trim()}")
+                } catch (e: Exception) { Toast.makeText(this, "Facebook failed: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
-        // 2. YouTube - direct RTMP, 1500 kbps
         if (dests.contains("youtube")) {
-            val key = getDest("youtube","key")
+            val key = getDest("youtube", "key")
             if (key.isBlank()) { Toast.makeText(this, "YouTube key missing - save it in Channels", Toast.LENGTH_LONG).show() }
             else {
                 try {
                     val cam2 = rtmpCamera2 ?: return
+                    try { cam2.prepareAudio() } catch (e: Exception) {}
                     if (!cam2.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "YouTube encoder failed", Toast.LENGTH_LONG).show() }
-                    else { if (dests.contains("facebook")) { try { cam2.prepareAudio() } catch(e:Exception){} } else { cam2.prepareAudio() }; cam2.startStream("rtmp://a.rtmp.youtube.com/live2/${key.trim()}") }
+                    else cam2.startStream("rtmp://a.rtmp.youtube.com/live2/${key.trim()}")
                 } catch (e: Exception) { Toast.makeText(this, "YouTube failed: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
-        // 3. Custom RTMP - direct, 1500 kbps - URL can be rtmp:// or rtmps://, key appended if not in URL
         if (dests.contains("custom")) {
-            val url = getDest("custom","url"); val key = getDest("custom","key")
+            val url = getDest("custom", "url"); val key = getDest("custom", "key")
             if (url.isBlank() || key.isBlank()) { Toast.makeText(this, "Custom RTMP URL + Key missing", Toast.LENGTH_LONG).show() }
             else {
                 try {
                     val cam3 = rtmpCamera3 ?: return
+                    try { cam3.prepareAudio() } catch (e: Exception) {}
                     if (!cam3.prepareVideo(1280, 720, 30, 1500 * 1024, 2, rot)) { Toast.makeText(this, "Custom encoder failed", Toast.LENGTH_LONG).show() }
-                    else { try { cam3.prepareAudio() } catch(e:Exception){}; val full = if (url.endsWith("/")) url + key.trim() else "$url/${key.trim()}"; cam3.startStream(full) }
+                    else { val base = url.trim().removeSuffix("/"); cam3.startStream("$base/${key.trim()}") }
                 } catch (e: Exception) { Toast.makeText(this, "Custom failed: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
@@ -342,15 +369,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
         try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
-        isLive = false; pendingLive = false; fbReceiving = false; ytReceiving = false; customReceiving = false
+        isLive = false; pendingLive = false; fbOk = false; ytOk = false; customOk = false
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ Facebook CONNECTED", Toast.LENGTH_SHORT).show() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { fbReceiving = false; Toast.makeText(this, "❌ Facebook FAILED: $reason", Toast.LENGTH_LONG).show(); checkLiveState() } }
-    override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !fbReceiving) { fbReceiving = true; runOnUiThread { Toast.makeText(this, "✅ Facebook RECEIVING", Toast.LENGTH_SHORT).show(); checkLiveState() } } }
-    override fun onDisconnect() { runOnUiThread { fbReceiving = false; checkLiveState() } }
-    override fun onAuthError() { runOnUiThread { fbReceiving = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show(); checkLiveState() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook FAILED: $reason", Toast.LENGTH_LONG).show(); checkAllFailed() } }
+    override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !fbOk) { runOnUiThread { Toast.makeText(this, "✅ Facebook RECEIVING", Toast.LENGTH_SHORT).show(); markLive("fb") } } }
+    override fun onDisconnect() { runOnUiThread { fbOk = false } }
+    override fun onAuthError() { runOnUiThread { fbOk = false; Toast.makeText(this, "❌ Facebook AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
     override fun onAuthSuccess() {}
+    private fun checkAllFailed() { if (!fbOk && !ytOk && !customOk && pendingLive) { /* keep waiting for other dests */ } }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
