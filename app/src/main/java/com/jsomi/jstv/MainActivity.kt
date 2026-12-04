@@ -24,9 +24,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
-import com.pedro.encoder.input.gl.render.filters.object.TextObjectRender
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.encoder.input.video.VideoEffect
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +49,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
     private lateinit var studioWebView: WebView
     private lateinit var studioContainer: FrameLayout
-    // FIX - Stream overlays baked INTO video, not just on phone screen
+    // Overlay values saved - NOT baked yet, kept for next step with real GL filter
     private var streamLogo = "JSTV"
     private var streamTitle = "Mtume Kevin Liyayi"
     private var streamSubtitle = "Jehovah Shammah TV"
@@ -62,47 +60,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var showHeadingOnStream = false
     private var showScrollOnStream = false
     private fun applyOverlaysToStream(cam: RtmpCamera2?) {
-        if (cam == null) return
-        try {
-            val effect = VideoEffect()
-            // Logo - top left - GOLD
-            if (showLogoOnStream) {
-                val logo = TextObjectRender()
-                logo.setText(streamLogo)
-                logo.setTextSize(48f)
-                logo.setTextColor(255, 215, 0, 255)
-                logo.setPosition(5f, 5f)
-                effect.setTextObjectRender(logo)
-            }
-            // Title / Lower Third - bottom left
-            if (showTitleOnStream) {
-                val title = TextObjectRender()
-                title.setText(streamTitle + "\n" + streamSubtitle)
-                title.setTextSize(36f)
-                title.setTextColor(255, 255, 255, 255)
-                title.setPosition(5f, 85f)
-                effect.setTextObjectRender(title)
-            }
-            // Heading - top center
-            if (showHeadingOnStream) {
-                val head = TextObjectRender()
-                head.setText(streamHeading)
-                head.setTextSize(42f)
-                head.setTextColor(255, 255, 255, 255)
-                head.setPosition(30f, 10f)
-                effect.setTextObjectRender(head)
-            }
-            // Scroll - bottom
-            if (showScrollOnStream) {
-                val scroll = TextObjectRender()
-                scroll.setText(streamScroll)
-                scroll.setTextSize(28f)
-                scroll.setTextColor(255, 255, 255, 255)
-                scroll.setPosition(5f, 95f)
-                effect.setTextObjectRender(scroll)
-            }
-            cam.setVideoEffect(effect)
-        } catch (e: Exception) { }
+        // FIXED: Do nothing here - old TextObjectRender code broke build #217
+        // It is saved above and will be used by GL filter file next, not here
     }
     private val secondChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
@@ -300,7 +259,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <p style="color:#888;font-size:12px;text-align:center">--- OR use Google for JSTV ---</p>
         <button class="btn" onclick="googleLogin('signup')">G Sign Up with Google - JSTV</button><button class="btn" onclick="googleLogin('signin')">G Sign In with Google - JSTV</button>
         <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><br><button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button></div>
-        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE - JSTV DIRECT + SETUP IN STREAM</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
+        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE - JSTV DIRECT</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="togglePreview()">👁 PREVIEW</div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:90px;left:14px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px" onclick="selectOv('ovLogo')"><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
         <div id="ovTitle" class="drag" style="display:none;top:170px;left:14px;background:rgba(0,0,0,.75);border-left:4px solid gold;padding:10px 14px;border-radius:8px" onclick="selectOv('ovTitle')"><b id="ovTitleText" contenteditable="true" style="font-size:18px">Mtume Kevin Liyayi</b><br><span id="ovTitleSub" contenteditable="true" style="color:gold;font-size:13px">Jehovah Shammah TV</span></div>
@@ -308,18 +267,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="ovScroll" class="drag" style="display:none;bottom:200px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;overflow:hidden" onclick="selectOv('ovScroll')"><div class="scrollInner" id="ovScrollText" contenteditable="true" style="font-size:15px">📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - 📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live - </div></div>
         <div id="ovFile" class="drag" style="display:none;top:300px;left:14px;background:#222;padding:10px;border-radius:12px;text-align:center" onclick="selectOv('ovFile')"><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
         <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openChannels()">TV</div></div>
-        <div class="tabs"><button class="on">LIVE - JSTV DIRECT + SETUP IN VIDEO</button></div></div>
+        <div class="tabs"><button class="on">LIVE - JSTV DIRECT</button></div></div>
         <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser">User: Not signed in</p><h3>Live History - Saved</h3><div id="historyListQuick"></div><button class="btn" onclick="switchGoogleUser()">Switch Google Account</button><button class="btn" style="background:red;color:#fff" onclick="signOut()">Sign Out - JSTV</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="studioPage" class="overlay"><h2>My Studio - ✅ This Setup Will Show On Facebook/YouTube Too <span style="float:right" onclick="closeStudio()">X</span></h2><p style="color:#00ff88">NEW: What you ADD TO SCREEN now goes INTO the video stream, not just your phone screen. Viewers see it too.</p>
-        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW - LIST - IN STREAM TOO</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL From Screen + Stream</button></div>
-        <div class="card"><b>1. LOGO - Will Show In Stream</b><br><label>Logo Text</label><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><label>Choose Logo File (Image)</label><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><label>Background Color</label><input type="color" value="#FFD700" oninput="setOvBg('ovLogo',this.value)"><label>Text Color</label><input type="color" value="#000000" oninput="setOvColor('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove From Screen + Stream</button></div>
-        <div class="card"><b>2. TITLE / LOWER THIRD - Will Show In Stream</b><br><label>Title Text</label><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value;syncOverlay()"><label>Subtitle</label><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value;syncOverlay()"><label>Size</label><input type="range" min="12" max="40" value="18" oninput="setOvFont('ovTitleText',this.value)"><label>Title Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovTitleText',this.value)"><label>Subtitle Color</label><input type="color" value="#FFD700" oninput="setOvColor('ovTitleSub',this.value)"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove From Screen + Stream</button></div>
-        <div class="card"><b>3. HEADING - Will Show In Stream</b><br><label>Heading Text</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value;syncOverlay()"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovHeadingText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovHeading',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove From Screen + Stream</button></div>
-        <div class="card"><b>4. SCROLLING TEXT - Will Show In Stream</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -" oninput="syncOverlay()"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR TEXT</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET EXAMPLE</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovScrollText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovScroll',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="smallBtn" style="background:#333;color:#fff" onclick="toggleScroll()">Pause / Play Scroll</button><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove From Screen + Stream</button></div>
+        <div id="studioPage" class="overlay"><h2>My Studio <span style="float:right" onclick="closeStudio()">X</span></h2><p style="color:#aaa">Tap ADD TO SCREEN to show. Drag it on screen.</p>
+        <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW - LIST</h3><div id="onScreenList"><p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p></div><button class="btn btn-dark" onclick="clearAllOverlays()">Remove ALL From Screen</button></div>
+        <div class="card"><b>1. LOGO</b><br><label>Logo Text</label><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><label>Choose Logo File (Image)</label><input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)"><label>Size</label><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><label>Background Color</label><input type="color" value="#FFD700" oninput="setOvBg('ovLogo',this.value)"><label>Text Color</label><input type="color" value="#000000" oninput="setOvColor('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovLogo')">Remove From Screen</button></div>
+        <div class="card"><b>2. TITLE / LOWER THIRD</b><br><label>Title Text</label><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value;syncOverlay()"><label>Subtitle</label><input id="editTitleSub" value="Jehovah Shammah TV" oninput="document.getElementById('ovTitleSub').innerText=this.value;syncOverlay()"><label>Size</label><input type="range" min="12" max="40" value="18" oninput="setOvFont('ovTitleText',this.value)"><label>Title Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovTitleText',this.value)"><label>Subtitle Color</label><input type="color" value="#FFD700" oninput="setOvColor('ovTitleSub',this.value)"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovTitle')">Remove From Screen</button></div>
+        <div class="card"><b>3. HEADING</b><br><label>Heading Text</label><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value;syncOverlay()"><label>Size</label><input type="range" min="14" max="48" value="22" oninput="setOvFont('ovHeadingText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovHeadingText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovHeading',this.value)"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovHeading')">Remove From Screen</button></div>
+        <div class="card"><b>4. SCROLLING TEXT</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -" oninput="syncOverlay()"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR TEXT</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET EXAMPLE</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovScrollText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovScroll',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="smallBtn" style="background:#333;color:#fff" onclick="toggleScroll()">Pause / Play Scroll</button><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove From Screen</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video File</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><label>Loop Video</label><select id="loopSelect" onchange="setLoop(this.value)"><option value="on">Loop ON - Repeat Forever</option><option value="off">Loop OFF - Play Once</option></select><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove From Screen</button></div>
         </div>
-        <div id="channelsPage" class="overlay2"><h2>My channels - JSTV DIRECT - No Restream</h2><p style="color:#00ff88;font-size:13px">✅ 100% JSTV - No Restream branding - Setup goes INTO video</p><div class="card"><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page - Direct</small><br><button class="btn" style="background:#1877F2;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('facebook')">🎬 Open Facebook Studio Inside App</button></div><div class="card"><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel - Direct</small><br><button class="btn" style="background:#FF0000;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('youtube')">🎬 Open YouTube Studio Inside App</button></div><h3>Saved Stream Keys - JSTV Direct</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><button class="big" onclick="openDestinationPicker()">GO LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
-        <div id="destinationPage" class="overlay2"><h2>Choose Destination - JSTV DIRECT</h2><p style="color:#aaa">Tick 1 = That channel only. Tick 2 = Facebook + YouTube Direct at same time. Setup goes with video.</p><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destFb" onchange="toggleDestKey('fb')"> <b>📘 Facebook - Direct</b></label><input id="destFbKey" placeholder="Facebook Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destYt" onchange="toggleDestKey('yt')"> <b>▶️ YouTube - Direct</b></label><input id="destYtKey" placeholder="YouTube Key" style="display:none"></div><button class="big" onclick="startFromDestinationPicker()">START LIVE - JSTV DIRECT + SETUP</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
+        <div id="channelsPage" class="overlay2"><h2>My channels - JSTV DIRECT - No Restream</h2><p style="color:#00ff88;font-size:13px">✅ 100% JSTV - No Restream branding</p><div class="card"><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page - Direct</small><br><button class="btn" style="background:#1877F2;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('facebook')">🎬 Open Facebook Studio Inside App</button></div><div class="card"><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel - Direct</small><br><button class="btn" style="background:#FF0000;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('youtube')">🎬 Open YouTube Studio Inside App</button></div><h3>Saved Stream Keys - JSTV Direct</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><button class="big" onclick="openDestinationPicker()">GO LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
+        <div id="destinationPage" class="overlay2"><h2>Choose Destination - JSTV DIRECT</h2><p style="color:#aaa">Tick 1 = That channel only. Tick 2 = Facebook + YouTube Direct at same time.</p><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destFb" onchange="toggleDestKey('fb')"> <b>📘 Facebook - Direct</b></label><input id="destFbKey" placeholder="Facebook Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destYt" onchange="toggleDestKey('yt')"> <b>▶️ YouTube - Direct</b></label><input id="destYtKey" placeholder="YouTube Key" style="display:none"></div><button class="big" onclick="startFromDestinationPicker()">START LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
         let loggedInEmail='';
         function show(id){if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first - Sign Up or Sign In');return;}document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
@@ -343,7 +302,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function closeStudio(){document.getElementById('studioPage').style.display='none';}
         function removeFromScreen(id){document.getElementById(id).style.display='none'; updateOnScreenList(); syncOverlay();}
         function clearAllOverlays(){['ovLogo','ovTitle','ovHeading','ovScroll','ovFile'].forEach(id=>document.getElementById(id).style.display='none'); updateOnScreenList(); syncOverlay();}
-        function updateOnScreenList(){let list=document.getElementById('onScreenList'); let on=[]; for(let id in ovNames){let el=document.getElementById(id); if(el.style.display!=='none'&&el.style.display!==''){on.push(id);}} if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p>'; return;} list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>✅ '+ovNames[id]+' - IN STREAM TOO</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove From Screen + Stream</button></div>').join('');}
+        function updateOnScreenList(){let list=document.getElementById('onScreenList'); let on=[]; for(let id in ovNames){let el=document.getElementById(id); if(el.style.display!=='none'&&el.style.display!==''){on.push(id);}} if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet. Tap ADD TO SCREEN below.</p>'; return;} list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>✅ '+ovNames[id]+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove From Screen</button></div>').join('');}
         function setLogoText(v){document.getElementById('ovLogoInner').innerText=v; document.getElementById('ovLogoImg').style.display='none'; document.getElementById('ovLogoInner').style.display='block'; syncOverlay();}
         function loadLogoFile(inp){let f=inp.files[0]; if(!f) return; let url=URL.createObjectURL(f); let img=document.getElementById('ovLogoImg'); img.src=url; img.style.display='block'; document.getElementById('ovLogoInner').style.display='none'; addToScreen('ovLogo');}
         function setOvSize(id,px){let el=document.getElementById(id); el.style.width=px+'px'; el.style.height=px+'px'; el.style.fontSize=(px/3)+'px';}
@@ -370,7 +329,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block'; document.getElementById('destFbKey').value=document.getElementById('fbKeyInput').value; document.getElementById('destYtKey').value=document.getElementById('ytKeyInput').value;}
         function toggleDestKey(which){let map={fb:['destFb','destFbKey'],yt:['destYt','destYtKey']}; let c=document.getElementById(map[which][0]); let inp=document.getElementById(map[which][1]); inp.style.display=c.checked?'block':'none';}
         function startFromDestinationPicker(){let fb=document.getElementById('destFb').checked?document.getElementById('destFbKey').value.trim():''; let yt=document.getElementById('destYt').checked?document.getElementById('destYtKey').value.trim():''; let count=(fb?1:0)+(yt?1:0); if(count===0){alert('Tick at least 1 destination and enter its key'); return;} document.getElementById('fbKeyInput').value=fb; document.getElementById('ytKeyInput').value=yt; document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb);}
-        function doStartLive(yt, fb){let dests=[]; if(fb) dests.push('Facebook Direct'); if(yt) dests.push('YouTube Direct'); liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING - JSTV DIRECT + SETUP...'; syncOverlay(); if(window.Android) Android.startLive(yt, fb);}
+        function doStartLive(yt, fb){let dests=[]; if(fb) dests.push('Facebook Direct'); if(yt) dests.push('YouTube Direct'); liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING - JSTV DIRECT...'; syncOverlay(); if(window.Android) Android.startLive(yt, fb);}
         function onRealLive(){isLive=true; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
         function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
         function mainAction(){if(!isLive){ openDestinationPicker(); } else { endLive(); }}
@@ -412,7 +371,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
         @JavascriptInterface fun tryAutoLogin() { runOnUiThread { tryAutoLogin() } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true, pendingAuthMode) } }
-        @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; if (isLive) { applyOverlaysToStream(rtmpCamera); applyOverlaysToStream(rtmpCamera2) } } }
+        @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll } }
         @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread {
             val url = when(p) { "facebook" -> "https://www.facebook.com/live/producer"; "youtube" -> "https://studio.youtube.com/channel/UC/live/streaming"; else -> "https://www.google.com" }
             studioWebView.loadUrl(url); studioContainer.visibility = android.view.View.VISIBLE
@@ -446,7 +405,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val primaryUrl = if (fbUrl.isNotBlank()) fbUrl else ytUrl
         val secondaryUrl = if (fbUrl.isNotBlank() && ytUrl.isNotBlank()) ytUrl else ""
         pendingLive = true
-        Toast.makeText(this, if (secondaryUrl.isNotBlank()) "CONNECTING JSTV DIRECT x2 - Video + Setup Together..." else "CONNECTING JSTV DIRECT - Video + Setup Together...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (secondaryUrl.isNotBlank()) "CONNECTING JSTV DIRECT x2 - Facebook + YouTube..." else "CONNECTING JSTV DIRECT...", Toast.LENGTH_SHORT).show()
         val ok1 = startSingleStream(rtmpCamera, primaryUrl, false)
         if (!ok1) { pendingLive = false; return }
         if (secondaryUrl.isNotBlank()) {
@@ -473,7 +432,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onConnectionSuccess() {
         runOnUiThread {
             pendingLive = true
-            Toast.makeText(this, "✅ CONNECTED - SENDING VIDEO + SETUP NOW...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "✅ CONNECTED - SENDING VIDEO NOW...", Toast.LENGTH_SHORT).show()
             webView.evaluateJavascript("document.getElementById('mainBtn').innerText='SENDING...';", null)
         }
     }
@@ -481,7 +440,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onNewBitrate(bitrate: Long) {
         if (pendingLive && bitrate > 0) {
             pendingLive = false
-            runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - JSTV DIRECT + SETUP IN VIDEO - ON AIR", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null); try { val lp = window.attributes; lp.screenBrightness = 0.4f; window.attributes = lp } catch(e: Exception) {} }
+            runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - JSTV DIRECT - ON AIR", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null); try { val lp = window.attributes; lp.screenBrightness = 0.4f; window.attributes = lp } catch(e: Exception) {} }
         }
     }
     override fun onDisconnect() { runOnUiThread { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
