@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JsBridge(), "Android")
         rtmpCamera = RtmpCamera2(openGlView, this)
+        try { rtmpCamera?.glInterface?.setKeepAspectRatio(false) } catch (e: Exception) {}
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
         val html = """
@@ -77,7 +78,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #222;align-items:center;gap:10px}
         #chatBox{position:fixed;right:10px;top:70px;width:250px;max-height:320px;background:rgba(0,0,0,.8);border-radius:14px;z-index:20;padding:10px;display:none}
         #chatMsgs{max-height:200px;overflow-y:auto;font-size:13px}#chatMsgs div{margin:4px 0;background:#222;padding:6px 8px;border-radius:10px}
-        #liveBadge{display:none;position:fixed;top:70px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:20}
+        #liveBadge{display:none;position:fixed;top:14px;left:14px;background:red;padding:6px 12px;border-radius:20px;font-weight:bold;z-index:30}
+        #liveBar{display:none;position:fixed;top:12px;right:12px;gap:8px;z-index:30}
+        #liveBar button{border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:13px}
+        #endBtn{background:red;color:#fff}
+        #fileSwitchBtn{background:#fff;color:#000}
+        #fileSwitchBtn.on{background:gold;color:#000}
+        body.live-mode .top,body.live-mode .source,body.live-mode .center,body.live-mode .tabs,body.live-mode #camNote,body.live-mode #chatBox,body.live-mode #vtuberBox{display:none !important}
+        body.live-mode #liveBadge{display:block !important}
+        body.live-mode #liveBar{display:flex !important}
         #vtuberBox{display:none;position:fixed;bottom:180px;left:50%;transform:translateX(-50%);background:#222;border-radius:16px;padding:14px;text-align:center;z-index:25;width:260px}
         #camNote{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:20px;font-size:12px;z-index:5}
         .drag{position:fixed;z-index:25;touch-action:none;cursor:move;user-select:none}
@@ -94,7 +103,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p><b>3. Notifications</b><p style="color:#aaa">For live info</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
         <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p><label>Your Name (for Chat)</label><input id="userName" placeholder="e.g. Kevin"><label>Email or phone</label><input id="jstvEmail" placeholder="Email or phone"><button class="btn btn-blue" style="width:auto;float:right;border-radius:20px;padding:12px 28px" onclick="saveName();show('addPlatforms')">Next</button><br><br><button class="btn btn-dark" onclick="show('p4')">Continue as Guest</button></div>
         <div id="addPlatforms" class="page"><h2>Add platforms</h2><p style="color:#aaa">Broadcast through JSTV by connecting a platform.</p><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px"><div class="card" style="text-align:center">Facebook<br><small style="color:yellow">Connected</small></div><div class="card" style="text-align:center">YouTube</div><div class="card" style="text-align:center">Twitch</div><div class="card" style="text-align:center">KICK</div><div class="card" style="text-align:center">Instagram</div><div class="card" style="text-align:center">TikTok</div></div><button class="big" onclick="show('p4')">Done - Go To Studio</button></div>
-        <div id="p4" class="page" style="padding:0"><div id="liveBadge">LIVE</div><div id="camNote">REAL RTMP CAMERA - SCREEN STAYS ON</div>
+        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="camNote">REAL RTMP CAMERA - SCREEN STAYS ON</div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="toggleChat()">CHAT</div><div class="icon" style="background:#1a7a3a" onclick="openSettings()">A</div></div></div>
         <div id="chatBox"><b>Live Chat</b><div id="chatMsgs"><div>Welcome to JSTV Live Chat!</div></div><div style="display:flex;gap:4px;margin-top:6px"><input id="chatInput" placeholder="Type message..." style="width:70%;padding:8px"><button onclick="sendChat()" style="width:28%;padding:8px;background:gold;border:0;border-radius:10px;font-weight:bold">SEND</button></div></div>
         <div id="vtuberBox"><h3>VTuber</h3><p style="font-size:40px">🧑‍🎤</p><p>Avatar 1 - Pastor</p><div style="display:flex;gap:8px;justify-content:center;margin:8px 0"><button onclick="setAvatar('🧑‍🎤')" style="padding:10px;border-radius:10px">🧑‍🎤</button><button onclick="setAvatar('👩‍🎤')" style="padding:10px;border-radius:10px">👩‍🎤</button><button onclick="setAvatar('😇')" style="padding:10px;border-radius:10px">😇</button></div><p id="avatarPreview" style="font-size:50px">🧑‍🎤</p><button class="btn" onclick="document.getElementById('vtuberBox').style.display='none'">Use This Avatar</button></div>
@@ -151,15 +160,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function setFileSize(px){document.getElementById('ovVideo').style.width=px+'px'; document.getElementById('ovImage').style.width=px+'px';}
         function setLoop(v){document.getElementById('ovVideo').loop=(v==='on');}
         function playFile(){let vid=document.getElementById('ovVideo'); if(vid.src) vid.play();}
+        function switchToFile(){let el=document.getElementById('ovFile'); let btn=document.getElementById('fileSwitchBtn'); let hasFile=document.getElementById('ovVideo').src||document.getElementById('ovImage').src; if(!hasFile){document.body.classList.remove('live-mode'); document.getElementById('studioPage').style.display='block'; return;} if(el.style.display==='none'||el.style.display===''){el.style.display='block'; btn.classList.add('on'); let vid=document.getElementById('ovVideo'); if(vid.src) vid.play();} else {el.style.display='none'; btn.classList.remove('on');}}
+        function enterLiveMode(){document.body.classList.add('live-mode'); document.getElementById('chatBox').style.display='none'; document.getElementById('vtuberBox').style.display='none'; document.getElementById('studioPage').style.display='none'; document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='none';}
+        function exitLiveMode(){document.body.classList.remove('live-mode'); document.getElementById('liveBadge').style.display='none'; document.getElementById('fileSwitchBtn').classList.remove('on');}
         document.querySelectorAll('.drag').forEach(el=>{let sx=0,sy=0,ox=0,oy=0,dragging=false; el.addEventListener('touchstart',e=>{dragging=true; let t=e.touches[0]; sx=t.clientX; sy=t.clientY; ox=el.offsetLeft; oy=el.offsetTop;}, {passive:true}); el.addEventListener('touchmove',e=>{if(!dragging) return; let t=e.touches[0]; el.style.left=(ox+t.clientX-sx)+'px'; el.style.top=(oy+t.clientY-sy)+'px'; el.style.bottom='auto';}, {passive:true}); el.addEventListener('touchend',()=>{dragging=false;});});
         let mode='live', isLive=false, liveStartTime=0, liveDests=[];
         function setMode(m){mode=m; document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on')); let btn=document.getElementById('mainBtn'); if(m==='live'){document.getElementById('tLive').classList.add('on'); btn.innerText=isLive?'END LIVE':'Ready';} if(m==='video'){document.getElementById('tVideo').classList.add('on'); btn.innerHTML='REC';} if(m==='photo'){document.getElementById('tPhoto').classList.add('on'); btn.innerHTML='PHOTO';} if(m==='connect'){document.getElementById('tConnect').classList.add('on'); document.getElementById('connectPage').style.display='block';}}
         function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block'; document.getElementById('destFbKey').value=document.getElementById('fbKeyInput').value; document.getElementById('destYtKey').value=document.getElementById('ytKeyInput').value; document.getElementById('destTkKey').value=document.getElementById('tkKeyInput').value; document.getElementById('destRsKey').value=document.getElementById('restreamKeyInput').value;}
         function toggleDestKey(which){let map={fb:['destFb','destFbKey'],yt:['destYt','destYtKey'],tk:['destTk','destTkKey'],rs:['destRs','destRsKey']}; let c=document.getElementById(map[which][0]); let inp=document.getElementById(map[which][1]); inp.style.display=c.checked?'block':'none';}
         function startFromDestinationPicker(){let fb=document.getElementById('destFb').checked?document.getElementById('destFbKey').value.trim():''; let yt=document.getElementById('destYt').checked?document.getElementById('destYtKey').value.trim():''; let tk=document.getElementById('destTk').checked?document.getElementById('destTkKey').value.trim():''; let rs=document.getElementById('destRs').checked?document.getElementById('destRsKey').value.trim():''; let count=(fb?1:0)+(yt?1:0)+(tk?1:0)+(rs?1:0); if(count===0){alert('Tick at least 1 destination and enter its key'); return;} if(count>1 && !rs){alert('You picked '+count+' destinations. For true multi, tick Restream too and enter Restream key - it sends to ALL. Starting with first one for now.');} document.getElementById('fbKeyInput').value=fb; document.getElementById('ytKeyInput').value=yt; document.getElementById('tkKeyInput').value=tk; document.getElementById('restreamKeyInput').value=rs; document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, rs, tk);}
-        function doStartLive(yt, fb, rs, tk){let dests=[]; if(rs) dests.push('Restream (ALL)'); else {if(fb) dests.push('Facebook'); if(yt) dests.push('YouTube'); if(tk) dests.push('TikTok');} if(window.Android) Android.startLive(yt, fb, rs); isLive=true; liveStartTime=Date.now(); liveDests=dests; document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE'; alert('JSTV LIVE STARTED TO: '+dests.join(', '));}
+        function doStartLive(yt, fb, rs, tk){let dests=[]; if(rs) dests.push('Restream (ALL)'); else {if(fb) dests.push('Facebook'); if(yt) dests.push('YouTube'); if(tk) dests.push('TikTok');} if(window.Android) Android.startLive(yt, fb, rs); isLive=true; liveStartTime=Date.now(); liveDests=dests; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
         function mainAction(){if(mode==='live'){ if(!isLive){ openDestinationPicker(); } else { endLive(); } } if(mode==='video')alert('VIDEO Recording Started'); if(mode==='photo')alert('PHOTO Taken');}
-        function endLive(){if(window.Android) Android.stopLive(); let mins=Math.round((Date.now()-liveStartTime)/60000); saveLiveHistory(liveDests, mins); isLive=false; document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready'; alert('Live Ended. Saved to History. Camera is back.');}
+        function endLive(){if(!isLive) return; if(window.Android) Android.stopLive(); let mins=Math.round((Date.now()-liveStartTime)/60000); saveLiveHistory(liveDests, mins); isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
         function saveLiveHistory(dests, mins){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); h.unshift({date:new Date().toLocaleString(), dests:dests.join(', '), mins:mins}); localStorage.setItem('jstv_history', JSON.stringify(h.slice(0,20))); renderHistory();}
         function renderHistory(){let h=JSON.parse(localStorage.getItem('jstv_history')||'[]'); let el=document.getElementById('historyListQuick'); if(!el) return; if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet.</p>'; return;} el.innerHTML=h.map(x=>'<div class="card"><b>'+x.date+'</b><br>Streamed to: '+x.dests+'<br>Duration: '+x.mins+' min</div>').join('');}
         function openQuick(){renderHistory(); document.getElementById('quickPanel').style.display='block';}
@@ -183,8 +195,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val cam = rtmpCamera ?: return
             if (cam.isOnPreview) return
             val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val rot = if (isLand) 0 else 90
-            cam.startPreview(currentFacing, 1280, 720, rot)
+            if (isLand) { cam.startPreview(currentFacing, 1280, 720, 0) } else { cam.startPreview(currentFacing, 720, 1280, 90) }
         } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -209,7 +220,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (!cam.isOnPreview) startCameraPreview()
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val rot = if (isLand) 0 else 90
-        if (cam.prepareAudio() && cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)) { cam.startStream(url); isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing encoders", Toast.LENGTH_LONG).show() }
+        val w = if (isLand) 1280 else 720
+        val h = if (isLand) 720 else 1280
+        if (cam.prepareAudio() && cam.prepareVideo(w, h, 30, 2500 * 1024, 2, rot)) { cam.startStream(url); isLive = true; Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show() } else { Toast.makeText(this, "Error preparing encoders", Toast.LENGTH_LONG).show() }
     }
     private fun stopRealStream() {
         try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
@@ -218,10 +231,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("document.getElementById('liveBadge').style.display='none'; document.getElementById('mainBtn').innerText='Ready';", null) } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';", null) } }
     override fun onNewBitrate(bitrate: Long) {}
     override fun onDisconnect() { runOnUiThread { isLive = false } }
-    override fun onAuthError() { runOnUiThread { isLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show() } }
+    override fun onAuthError() { runOnUiThread { isLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("exitLiveMode();", null) } }
     override fun onAuthSuccess() {}
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
