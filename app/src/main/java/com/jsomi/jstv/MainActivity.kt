@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var jstvUserEmail = ""
     private var jstvUserName = ""
     private var permGranted = false
+    // --- SIGN UP / SIGN IN MODE ---
+    private var pendingAuthMode = "signin"
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms.values.all { it }) { permGranted = true; webView.evaluateJavascript("onPermGranted()", null); openGlView.post { startCameraPreview() } } else { permGranted = false; webView.evaluateJavascript("onPermDenied()", null); Toast.makeText(this, "Camera & Mic permissions are required - No Skip", Toast.LENGTH_LONG).show() }
@@ -84,7 +86,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onAuthError() { runOnUiThread { customOk = false; Toast.makeText(this@MainActivity, "❌ Custom AUTH - Wrong Key", Toast.LENGTH_LONG).show() } }
         override fun onAuthSuccess() {}
     }
-    private fun doGoogleLogin(forcePicker: Boolean) {
+    private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
+        pendingAuthMode = mode
         val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(!forcePicker)
@@ -100,14 +103,43 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val idToken = result.credential.data.getString("idToken") ?: ""
                 val payload = idToken.split(".")[1]
                 val data = JSONObject(String(Base64.decode(payload, Base64.URL_SAFE)))
-                jstvUserId = data.optString("sub")
-                jstvUserEmail = data.optString("email")
-                jstvUserName = data.optString("name")
+                val tmpId = data.optString("sub")
+                val tmpEmail = data.optString("email")
+                val tmpName = data.optString("name")
+                val isRegistered = prefs().getBoolean("registered_$tmpId", false)
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "Signed in as $jstvUserEmail", Toast.LENGTH_SHORT).show()
-                    val loginArgs = listOf(jstvUserName, jstvUserEmail).joinToString(",") { JSONObject.quote(it) }
-                    val loginJs = "onGoogleLogin($loginArgs);"
-                    webView.evaluateJavascript(loginJs, null)
+                    if (mode == "signup") {
+                        if (isRegistered) {
+                            // Already signed up before - don't create twice
+                            jstvUserId = tmpId; jstvUserEmail = tmpEmail; jstvUserName = tmpName
+                            Toast.makeText(this@MainActivity, "You already have an account - Tap Sign In", Toast.LENGTH_LONG).show()
+                            val args = listOf(tmpName, tmpEmail, "signup", "false", "false").joinToString(",") { JSONObject.quote(it) }
+                            webView.evaluateJavascript("onGoogleLogin($args);", null)
+                        } else {
+                            // FIRST TIME - CREATE ACCOUNT
+                            prefs().edit().putBoolean("registered_$tmpId", true).apply()
+                            prefs().edit().putString("email_$tmpId", tmpEmail).apply()
+                            jstvUserId = tmpId; jstvUserEmail = tmpEmail; jstvUserName = tmpName
+                            Toast.makeText(this@MainActivity, "Account created for $tmpEmail", Toast.LENGTH_SHORT).show()
+                            val args = listOf(tmpName, tmpEmail, "signup", "true", "false").joinToString(",") { JSONObject.quote(it) }
+                            webView.evaluateJavascript("onGoogleLogin($args);", null)
+                        }
+                    } else {
+                        // SIGN IN MODE
+                        if (!isRegistered) {
+                            // NO ACCOUNT - BLOCK - Must Sign Up first
+                            jstvUserId = ""; jstvUserEmail = ""; jstvUserName = ""
+                            Toast.makeText(this@MainActivity, "No account found - Please Sign Up first", Toast.LENGTH_LONG).show()
+                            val args = listOf(tmpName, tmpEmail, "signin", "true", "true").joinToString(",") { JSONObject.quote(it) }
+                            webView.evaluateJavascript("onGoogleLogin($args);", null)
+                        } else {
+                            // ACCOUNT EXISTS - WELCOME BACK
+                            jstvUserId = tmpId; jstvUserEmail = tmpEmail; jstvUserName = tmpName
+                            Toast.makeText(this@MainActivity, "Welcome back $tmpEmail", Toast.LENGTH_SHORT).show()
+                            val args = listOf(tmpName, tmpEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }
+                            webView.evaluateJavascript("onGoogleLogin($args);", null)
+                        }
+                    }
                 }
             } catch (e: GetCredentialException) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() }
@@ -199,8 +231,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
         <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><p id="permMsg" style="color:#aaa;text-align:center">Status: Waiting</p><button class="btn" onclick="if(window.Android) Android.requestPermissions()">OK - ALLOW</button></div>
-        <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Sign in</h1><p>to continue to <b style="color:#4aa8ff">JSTV Studio</b></p>
-        <button class="btn" style="background:#fff;display:flex;align-items:center;justify-content:center;gap:10px" onclick="googleLogin()"><span style="font-size:20px">G</span> Continue with Google</button>
+        <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Welcome</h1><p>to <b style="color:#4aa8ff">JSTV Studio</b></p>
+        <p style="color:#aaa;font-size:13px;margin:10px 0">First time? Sign Up. Already have account? Sign In.</p>
+        <button class="btn" style="background:#fff;display:flex;align-items:center;justify-content:center;gap:10px" onclick="googleLogin('signup')"><span style="font-size:20px">G</span> Sign Up with Google</button>
+        <p style="color:#888;font-size:12px;text-align:center">New user - creates your JSTV account</p>
+        <button class="btn" style="background:#fff;display:flex;align-items:center;justify-content:center;gap:10px" onclick="googleLogin('signin')"><span style="font-size:20px">G</span> Sign In with Google</button>
+        <p style="color:#888;font-size:12px;text-align:center">Already signed up - welcome back</p>
         <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p>
         <p style="color:#aaa;text-align:center;font-size:13px">After Google login, tap below to enter Studio.<br>No Guest mode.</p>
         <button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><br>
@@ -240,10 +276,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function onPermDenied(){permGrantedJS=false; document.getElementById('permMsg').innerText='Denied ❌ - Tap ALLOW again. No Skip.';}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
-        function googleLogin(){ if(window.Android) Android.googleLogin(); }
+        function googleLogin(mode){ if(window.Android) Android.googleLogin(mode||'signin'); }
         function switchGoogleUser(){ if(window.Android) Android.switchGoogleUser(); }
         function enterStudio(){ if(!loggedInEmail){alert('Login with Google first'); return;} show('p4'); }
-        function onGoogleLogin(name,email){ loggedInEmail=email; document.getElementById('loginStatus').innerText='Signed in as '+name+' ('+email+')'; document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
+        function onGoogleLogin(name,email,mode,isNewUser,blocked){ if(blocked==='true'){ loggedInEmail=''; document.getElementById('loginStatus').innerText='No account found for '+email+' - Please Sign Up first'; return; } loggedInEmail=email; if(mode==='signup' && isNewUser==='true'){ document.getElementById('loginStatus').innerText='Account created for '+name+' ('+email+') - Now tap Enter Studio'; } else if(mode==='signup'){ document.getElementById('loginStatus').innerText='You already have an account: '+name+' ('+email+') - Tap Sign In'; } else { document.getElementById('loginStatus').innerText='Welcome back '+name+' ('+email+')'; } document.getElementById('channelsUser').innerText='User: '+name+' ('+email+')'; document.getElementById('quickUser').innerText='User: '+name; if(window.Android) Android.loadUserDestinations(); }
         function saveDest(p){ let url='',key='',name=''; if(p==='facebook'){key=document.getElementById('fbKey').value.trim(); name=document.getElementById('fbPageName').value.trim();} if(p==='youtube'){key=document.getElementById('ytKey').value.trim(); name=document.getElementById('ytChannel').value.trim();} if(p==='custom'){url=document.getElementById('cuUrl').value.trim(); key=document.getElementById('cuKey').value.trim(); name=document.getElementById('cuName').value.trim();} if(window.Android) Android.saveDest(p,url,key,name); alert(p+' saved for this Google user'); }
         let selectedOv=null;
         function selectOv(id){document.querySelectorAll('.drag').forEach(d=>d.classList.remove('selected')); let el=document.getElementById(id); el.classList.add('selected'); selectedOv=id;}
@@ -316,8 +352,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { rtmpCamera3?.stopStream() } catch (e: Exception) {}
     }
     inner class JsBridge {
-        @JavascriptInterface fun googleLogin() { runOnUiThread { doGoogleLogin(false) } }
-        @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true) } }
+        @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
+        @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true, pendingAuthMode) } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) } }
         @JavascriptInterface fun saveDest(p: String, url: String, key: String, name: String) { runOnUiThread { if (jstvUserId.isBlank()) { Toast.makeText(this@MainActivity, "Login with Google first", Toast.LENGTH_LONG).show(); return@runOnUiThread }; setDest(p, "url", url); setDest(p, "key", key); setDest(p, "name", name); Toast.makeText(this@MainActivity, "$p saved for $jstvUserEmail", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface
