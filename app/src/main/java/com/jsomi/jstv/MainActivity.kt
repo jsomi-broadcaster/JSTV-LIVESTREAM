@@ -36,21 +36,33 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
+    private var rtmpCamera2: RtmpCamera2? = null
     private var isLive = false
     private var pendingLive = false
+    private var isLive2 = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    // ONLY ADDED: JSTV login state
     private var jstvUserId = ""
     private var jstvUserEmail = ""
     private var jstvUserName = ""
     private var pendingAuthMode = "signin"
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private lateinit var studioWebView: WebView
+    private lateinit var studioContainer: FrameLayout
+    // FIX 2 - Second checker for 2nd simultaneous stream
+    private val secondChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() { runOnUiThread { isLive2 = true; Toast.makeText(this@MainActivity, "✅ 2ND STREAM LIVE - 3 CHANNELS TOTAL", Toast.LENGTH_LONG).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { isLive2 = false; Toast.makeText(this@MainActivity, "2nd stream failed: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onNewBitrate(bitrate: Long) { if (bitrate > 0 && !isLive2) { isLive2 = true } }
+        override fun onDisconnect() { isLive2 = false }
+        override fun onAuthError() { runOnUiThread { Toast.makeText(this@MainActivity, "❌ 2nd stream AUTH ERROR - Wrong Key", Toast.LENGTH_LONG).show() } }
+        override fun onAuthSuccess() {}
+    }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
     }
-    // ONLY ADDED: helpers for JSTV login
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun saveLastLogin() { prefs().edit().putString("last_jstv_uid", jstvUserId).putString("last_jstv_email", jstvUserEmail).putString("last_jstv_name", jstvUserName).apply() }
     private fun isValidEmail(e: String): Boolean = e.contains("@") && e.contains(".") && e.length > 5
@@ -64,13 +76,21 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 prefs().edit().putBoolean("registered_${user.uid}", true).apply(); saveLastLogin()
                 val args = listOf(jstvUserName, jstvUserEmail, "signup", "true", "false").joinToString(",") { JSONObject.quote(it) }
                 webView.evaluateJavascript("onGoogleLogin($args);", null); Toast.makeText(this, "Account created for $jstvUserEmail", Toast.LENGTH_SHORT).show()
-            }.addOnFailureListener { Toast.makeText(this, "Sign Up failed: ${it.message}", Toast.LENGTH_LONG).show() }
+            }.addOnFailureListener { e ->
+                val m = e.message ?: ""
+                if (m.contains("already in use")) Toast.makeText(this, "You already have an account - Tap Sign In with Email, NOT Sign Up", Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "Sign Up failed: $m", Toast.LENGTH_LONG).show()
+            }
         } else {
             firebaseAuth.signInWithEmailAndPassword(email, pass).addOnSuccessListener { result ->
                 val user = result.user!!; jstvUserId = user.uid; jstvUserEmail = user.email ?: email; jstvUserName = user.displayName ?: email.substringBefore("@"); saveLastLogin()
                 val args = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }
                 webView.evaluateJavascript("onGoogleLogin($args);", null); Toast.makeText(this, "Welcome back $jstvUserEmail", Toast.LENGTH_SHORT).show()
-            }.addOnFailureListener { Toast.makeText(this, "Sign In failed: ${it.message}", Toast.LENGTH_LONG).show() }
+            }.addOnFailureListener { e ->
+                val m = e.message ?: ""
+                if (m.contains("incorrect") || m.contains("invalid") || m.contains("credential")) Toast.makeText(this, "Wrong password - Tap Forgot Password to reset it", Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "Sign In failed: $m", Toast.LENGTH_LONG).show()
+            }
         }
     }
     private fun doForgotPassword(email: String) {
@@ -115,7 +135,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         else { jstvUserId = tmpId; jstvUserEmail = tmpEmail; jstvUserName = tmpName; saveLastLogin(); Toast.makeText(this@MainActivity, "Welcome back $tmpEmail", Toast.LENGTH_SHORT).show(); val args = listOf(tmpName, tmpEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($args);", null) }
                     }
                 }
-            } catch (e: GetCredentialException) { runOnUiThread { Toast.makeText(this@MainActivity, "Google login failed: ${e.message}", Toast.LENGTH_LONG).show() } }
+            } catch (e: GetCredentialException) { runOnUiThread { val m = e.message ?: ""; if (m.contains("cancelled") || m.contains("Canceled")) Toast.makeText(this@MainActivity, "You closed Google picker - Tap again and choose your Gmail", Toast.LENGTH_LONG).show(); else Toast.makeText(this@MainActivity, "Google login failed: $m", Toast.LENGTH_LONG).show() } }
             catch (e: Exception) { runOnUiThread { Toast.makeText(this@MainActivity, "Login error: ${e.message}", Toast.LENGTH_LONG).show() } }
         }
     }
@@ -132,6 +152,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.keepScreenOn = true
         root.addView(webView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        studioContainer = FrameLayout(this)
+        studioContainer.setBackgroundColor(Color.BLACK)
+        studioContainer.visibility = android.view.View.GONE
+        studioWebView = WebView(this)
+        studioWebView.settings.javaScriptEnabled = true
+        studioWebView.settings.domStorageEnabled = true
+        studioWebView.settings.databaseEnabled = true
+        studioWebView.settings.mediaPlaybackRequiresUserGesture = false
+        studioWebView.webViewClient = WebViewClient()
+        studioWebView.webChromeClient = WebChromeClient()
+        studioContainer.addView(studioWebView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val closeBtn = android.widget.Button(this)
+        closeBtn.text = "⬅ BACK TO JSTV - PASTE KEY HERE"
+        closeBtn.setBackgroundColor(Color.YELLOW)
+        closeBtn.setTextColor(Color.BLACK)
+        closeBtn.setOnClickListener { studioContainer.visibility = android.view.View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch(e: Exception) {} }
+        studioContainer.addView(closeBtn, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(studioContainer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -147,6 +185,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         rtmpCamera = RtmpCamera2(openGlView, this)
+        rtmpCamera2 = RtmpCamera2(openGlView, secondChecker)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
         val html = """
@@ -225,11 +264,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>4. SCROLLING TEXT - LOOP FOREVER - NEVER ENDS</b><br><label>Scrolling Text</label><input id="editScrollText" value="📖 Jehovah Shammah - The Lord is There - Ezekiel 48:35 - Welcome to JSTV Live -"><div style="display:flex;gap:6px"><button class="smallBtn" style="background:#555;color:#fff;flex:1" onclick="clearScrollText()">CLEAR TEXT</button><button class="smallBtn" style="background:gold;flex:1" onclick="resetScrollText()">RESET EXAMPLE</button></div><label>Size</label><input type="range" min="10" max="32" value="15" oninput="setOvFont('ovScrollText',this.value)"><label>Color</label><input type="color" value="#FFFFFF" oninput="setOvColor('ovScrollText',this.value)"><label>Background</label><input type="color" value="#000000" oninput="setOvBg('ovScroll',this.value)"><label>Speed</label><input type="range" min="5" max="30" value="15" oninput="setScrollSpeed(this.value)"><button class="smallBtn" style="background:#333;color:#fff" onclick="toggleScroll()">Pause / Play Scroll</button><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovScroll')">Remove From Screen</button></div>
         <div class="card"><b>5. FILES & LOOP</b><br><label>Choose Image / Video File</label><input type="file" id="fileInput" accept="image/*,video/*" onchange="loadFile(this)"><label>File Size</label><input type="range" min="100" max="400" value="200" oninput="setFileSize(this.value)"><label>Loop Video</label><select id="loopSelect" onchange="setLoop(this.value)"><option value="on">Loop ON - Repeat Forever</option><option value="off">Loop OFF - Play Once</option></select><button class="btn btn-dark" onclick="playFile()">▶ Play File</button><button class="btn btn-green" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovFile')">Remove From Screen</button></div>
         </div>
-        <div id="channelsPage" class="overlay2"><h2>My channels</h2><div class="card"><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small></div><div class="card"><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small></div><h3>Saved Stream Keys</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>Restream / Multistream Key (for ALL destinations)</label><input id="restreamKeyInput" placeholder="Paste Restream RTMP Key - sends to ALL"><button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATION</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
-        <div id="destinationPage" class="overlay2"><h2>Choose Destination</h2><p style="color:#aaa">Tick where you want to go live. Then enter key for each ticked one.</p><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destFb" onchange="toggleDestKey('fb')"> <b>📘 Facebook</b></label><input id="destFbKey" placeholder="Facebook Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destYt" onchange="toggleDestKey('yt')"> <b>▶️ YouTube</b></label><input id="destYtKey" placeholder="YouTube Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destRs" onchange="toggleDestKey('rs')"> <b>🌐 Restream - ALL at once</b></label><input id="destRsKey" placeholder="Restream Key - for Multi" style="display:none"></div><button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
+        <div id="channelsPage" class="overlay2"><h2>My channels</h2><p style="color:#aaa;font-size:13px">FREE Restream = 2 channels. For 3 channels, JSTV does Restream (2) + Direct (1) = 3 total.</p><div class="card"><b>Mtume Kevin Liyayi</b><br><small style="color:#aaa">Facebook Page</small><br><button class="btn" style="background:#1877F2;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('facebook')">🎬 Open Facebook Studio Inside App</button></div><div class="card"><b>MTUME KEVIN LIYAYI</b><br><small style="color:#aaa">YouTube Channel</small><br><button class="btn" style="background:#FF0000;color:#fff" onclick="if(window.Android)Android.openPlatformStudio('youtube')">🎬 Open YouTube Studio Inside App</button></div><div class="card"><b>🌐 Restream</b><br><small style="color:#aaa">Multistream - FREE = 2 inside Restream</small><br><button class="btn" style="background:#00D1FF;color:#000" onclick="if(window.Android)Android.openPlatformStudio('restream')">🎬 Open Restream Studio Inside App</button></div><h3>Saved Stream Keys</h3><label>Facebook Key</label><input id="fbKeyInput" placeholder="Paste Facebook Stream Key"><label>YouTube Key</label><input id="ytKeyInput" placeholder="Paste YouTube Stream Key"><label>Restream / Multistream Key (for ALL destinations)</label><input id="restreamKeyInput" placeholder="Paste Restream RTMP Key - sends to ALL"><button class="big" onclick="openDestinationPicker()">GO LIVE - CHOOSE DESTINATION</button><button class="btn btn-dark" onclick="document.getElementById('channelsPage').style.display='none'">Close</button></div>
+        <div id="destinationPage" class="overlay2"><h2>Choose Destination</h2><p style="color:#aaa">Tick 1 = That channel only. Tick 2 = Direct x2 OR Restream. Tick 3 = Restream (2) + Direct (1) = 3 total.</p><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destFb" onchange="toggleDestKey('fb')"> <b>📘 Facebook</b></label><input id="destFbKey" placeholder="Facebook Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destYt" onchange="toggleDestKey('yt')"> <b>▶️ YouTube</b></label><input id="destYtKey" placeholder="YouTube Key" style="display:none"></div><div class="destRow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="check" id="destRs" onchange="toggleDestKey('rs')"> <b>🌐 Restream - ALL at once</b></label><input id="destRsKey" placeholder="Restream Key - for Multi" style="display:none"></div><button class="big" onclick="startFromDestinationPicker()">START LIVE TO SELECTED</button><button class="btn btn-dark" onclick="document.getElementById('destinationPage').style.display='none'">Cancel</button></div>
         <script>
         let loggedInEmail='';
         function show(id){if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first - Sign Up or Sign In');return;}document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
+        function onBackFromStudio(){ document.getElementById('channelsPage').style.display='block'; alert('Welcome back! Paste the Stream Key you just copied, then tap GO LIVE'); }
         function togglePass(){let el=document.getElementById('authPass');el.type=el.type==='password'?'text':'password';}
         function googleLogin(m){if(window.Android)Android.googleLogin(m||'signin');}
         function emailAuth(m){let n=document.getElementById('authName').value.trim();let e=document.getElementById('authEmail').value.trim();let p=document.getElementById('authPass').value;if(window.Android)Android.emailAuth(m,n,e,p);}
@@ -238,7 +278,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function onLoggedOut(){loggedInEmail='';document.getElementById('loginStatus').innerText='Signed out - Login required';document.getElementById('quickUser').innerText='User: Not signed in';show('p3');}
         function switchGoogleUser(){if(window.Android)Android.switchGoogleUser();}
         function enterStudio(){if(!loggedInEmail){alert('Login to JSTV first');return;}show('p4');}
-        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found for '+e+' - Please Sign Up first';return;}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+')';}
+        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found for '+e+' - Please Sign Up first';return;}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+')';setTimeout(function(){show('p4');},800);}
         function flip(){ if(window.Android) Android.flipCamera(); }
         function togglePreview(){document.body.classList.toggle('clean-preview');}
         let selectedOv=null;
@@ -274,8 +314,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         let isLive=false, liveStartTime=0, liveDests=[];
         function openDestinationPicker(){document.getElementById('channelsPage').style.display='none'; document.getElementById('destinationPage').style.display='block'; document.getElementById('destFbKey').value=document.getElementById('fbKeyInput').value; document.getElementById('destYtKey').value=document.getElementById('ytKeyInput').value; document.getElementById('destRsKey').value=document.getElementById('restreamKeyInput').value;}
         function toggleDestKey(which){let map={fb:['destFb','destFbKey'],yt:['destYt','destYtKey'],rs:['destRs','destRsKey']}; let c=document.getElementById(map[which][0]); let inp=document.getElementById(map[which][1]); inp.style.display=c.checked?'block':'none';}
-        function startFromDestinationPicker(){let fb=document.getElementById('destFb').checked?document.getElementById('destFbKey').value.trim():''; let yt=document.getElementById('destYt').checked?document.getElementById('destYtKey').value.trim():''; let rs=document.getElementById('destRs').checked?document.getElementById('destRsKey').value.trim():''; let count=(fb?1:0)+(yt?1:0)+(rs?1:0); if(count===0){alert('Tick at least 1 destination and enter its key'); return;} if(count>1 && !rs){alert('You picked '+count+' destinations. For true multi, tick Restream too and enter Restream key - it sends to ALL. Starting with first one for now.');} document.getElementById('fbKeyInput').value=fb; document.getElementById('ytKeyInput').value=yt; document.getElementById('restreamKeyInput').value=rs; document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, rs);}
-        function doStartLive(yt, fb, rs){let dests=[]; if(rs) dests.push('Restream (ALL)'); else {if(fb) dests.push('Facebook'); if(yt) dests.push('YouTube');} liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING...'; if(window.Android) Android.startLive(yt, fb, rs);}
+        function startFromDestinationPicker(){let fb=document.getElementById('destFb').checked?document.getElementById('destFbKey').value.trim():''; let yt=document.getElementById('destYt').checked?document.getElementById('destYtKey').value.trim():''; let rs=document.getElementById('destRs').checked?document.getElementById('destRsKey').value.trim():''; let count=(fb?1:0)+(yt?1:0)+(rs?1:0); if(count===0){alert('Tick at least 1 destination and enter its key'); return;} if(count===3){ if(!rs){alert('For 3 channels tick Restream too'); return;} document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, rs); return; } if(count>1 && !rs && fb && yt){ document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, ''); return; } if(count>1 && !rs){alert('For MULTI tick Restream - it sends to ALL. Or tick Facebook + YouTube for direct x2.'); return;} document.getElementById('fbKeyInput').value=fb; document.getElementById('ytKeyInput').value=yt; document.getElementById('restreamKeyInput').value=rs; document.getElementById('destinationPage').style.display='none'; doStartLive(yt, fb, rs);}
+        function doStartLive(yt, fb, rs){let dests=[]; if(rs) dests.push('Restream'); if(fb) dests.push('Facebook'); if(yt) dests.push('YouTube'); liveDests=dests; liveStartTime=Date.now(); document.getElementById('mainBtn').innerText='CONNECTING - REAL STREAM...'; if(window.Android) Android.startLive(yt, fb, rs);}
         function onRealLive(){isLive=true; enterLiveMode(); document.getElementById('liveBadge').style.display='block'; document.getElementById('mainBtn').innerText='END LIVE';}
         function onRealFailed(){isLive=false; exitLiveMode(); document.getElementById('mainBtn').innerText='Ready';}
         function mainAction(){if(!isLive){ openDestinationPicker(); } else { endLive(); }}
@@ -296,6 +336,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (!hasPermissions()) return
             val cam = rtmpCamera ?: return
             if (cam.isOnPreview) return
+            if (cam.isStreaming) return
             val rot = CameraHelper.getCameraOrientation(this)
             cam.startPreview(currentFacing, 1280, 720, rot)
         } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) }
@@ -306,9 +347,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); openGlView.post { startCameraPreview() } }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (!isLive) openGlView.post { startCameraPreview() } }
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
-    override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; try { rtmpCamera2?.stopStream() } catch (e: Exception) {} }
     inner class JsBridge {
         @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
@@ -316,53 +357,88 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
         @JavascriptInterface fun tryAutoLogin() { runOnUiThread { tryAutoLogin() } }
         @JavascriptInterface fun switchGoogleUser() { runOnUiThread { CoroutineScope(Dispatchers.Main).launch { try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) {} }; doGoogleLogin(true, pendingAuthMode) } }
+        @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread {
+            val url = when(p) { "facebook" -> "https://www.facebook.com/live/producer"; "youtube" -> "https://studio.youtube.com/channel/UC/live/streaming"; "restream" -> "https://app.restream.io/home"; else -> "https://www.google.com" }
+            studioWebView.loadUrl(url); studioContainer.visibility = android.view.View.VISIBLE
+            Toast.makeText(this@MainActivity, "Login to $p inside JSTV - Copy Stream Key - Tap BACK TO JSTV on top", Toast.LENGTH_LONG).show()
+        }}
+        @JavascriptInterface fun closePlatformStudio() { runOnUiThread { studioContainer.visibility = android.view.View.GONE } }
         @JavascriptInterface fun startLive(ytKey: String, fbKey: String, restreamKey: String) { runOnUiThread { startRealStream(ytKey, fbKey, restreamKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; if (isLive) { rtmpCamera?.switchCamera(); try { rtmpCamera2?.switchCamera() } catch(e: Exception) {} } else rtmpCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
+    }
+    // FIX 1 + FIX 2 - Real stream, not just camera. Stop preview first, then stream. 2 streams for 3 channels.
+    private fun startSingleStream(cam: RtmpCamera2?, url: String): Boolean {
+        if (cam == null) return false
+        try { if (cam.isStreaming) return true } catch(e: Exception) {}
+        try { if (cam.isOnPreview) cam.stopPreview() } catch(e: Exception) {}
+        try { Thread.sleep(200) } catch(e: Exception) {}
+        if (!cam.prepareAudio()) { Toast.makeText(this, "Error: Mic failed", Toast.LENGTH_LONG).show(); return false }
+        val rot = CameraHelper.getCameraOrientation(this)
+        if (!cam.prepareVideo(1280, 720, 30, 1800 * 1024, 2, rot)) { Toast.makeText(this, "Error preparing camera - try again", Toast.LENGTH_LONG).show(); return false }
+        cam.startStream(url)
+        return true
     }
     private fun startRealStream(ytKey: String, fbKey: String, restreamKey: String) {
         if (isLive || pendingLive) return
-        val url = when { restreamKey.isNotBlank() -> "rtmp://live.restream.io/live/${restreamKey.trim()}"; ytKey.isNotBlank() -> "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}"; fbKey.isNotBlank() -> "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}"; else -> { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return } }
-        val cam = rtmpCamera ?: return
-        if (cam.isStreaming) return
-        if (!cam.prepareAudio()) { Toast.makeText(this, "Error: Mic / RECORD_AUDIO failed", Toast.LENGTH_LONG).show(); return }
-        val rot = CameraHelper.getCameraOrientation(this)
-        if (!cam.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)) { Toast.makeText(this, "Error preparing camera", Toast.LENGTH_LONG).show(); return }
-        cam.startStream(url)
-        Toast.makeText(this, "CONNECTING TO DESTINATION...", Toast.LENGTH_SHORT).show()
+        val rsUrl = if (restreamKey.isNotBlank()) "rtmp://live.restream.io/live/${restreamKey.trim()}" else ""
+        val ytUrl = if (ytKey.isNotBlank()) "rtmp://a.rtmp.youtube.com/live2/${ytKey.trim()}" else ""
+        val fbUrl = if (fbKey.isNotBlank()) "rtmps://live-api-s.facebook.com:443/rtmp/${fbKey.trim()}" else ""
+        if (rsUrl.isBlank() && ytUrl.isBlank() && fbUrl.isBlank()) { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return }
+        // Decide streams: 3 ticked = Restream + Direct YouTube = 3 channels (Restream FREE = 2 inside Restream + 1 direct)
+        // 2 ticked FB+YT no Restream = FB direct + YT direct = 2 streams
+        // 1 ticked = 1 stream
+        val primaryUrl = when { rsUrl.isNotBlank() -> rsUrl; fbUrl.isNotBlank() -> fbUrl; else -> ytUrl }
+        val secondaryUrl = when {
+            rsUrl.isNotBlank() && ytUrl.isNotBlank() && fbUrl.isNotBlank() -> ytUrl // 3 ticked: Restream + YT direct
+            rsUrl.isBlank() && fbUrl.isNotBlank() && ytUrl.isNotBlank() -> ytUrl // FB+YT direct
+            else -> ""
+        }
+        pendingLive = true
+        Toast.makeText(this, if (secondaryUrl.isNotBlank()) "CONNECTING REAL STREAM x2 - 3 CHANNELS..." else "CONNECTING REAL STREAM...", Toast.LENGTH_SHORT).show()
+        val ok1 = startSingleStream(rtmpCamera, primaryUrl)
+        if (!ok1) { pendingLive = false; return }
+        // 2nd stream only if needed - same camera view, lower bitrate to save data
+        if (secondaryUrl.isNotBlank()) {
+            try {
+                val cam2 = rtmpCamera2
+                if (cam2 != null && !cam2.isStreaming) {
+                    try { if (cam2.isOnPreview) cam2.stopPreview() } catch(e: Exception) {}
+                    if (cam2.prepareAudio()) {
+                        val rot2 = CameraHelper.getCameraOrientation(this)
+                        if (cam2.prepareVideo(1280, 720, 30, 1200 * 1024, 2, rot2)) cam2.startStream(secondaryUrl)
+                    }
+                }
+            } catch(e: Exception) { Toast.makeText(this, "2nd stream not started - 1st stream still live: ${e.message}", Toast.LENGTH_LONG).show() }
+        }
     }
     private fun stopRealStream() {
         try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-        isLive = false
-        pendingLive = false
+        try { rtmpCamera2?.stopStream() } catch (e: Exception) {}
+        isLive = false; isLive2 = false; pendingLive = false
         openGlView.postDelayed({ startCameraPreview() }, 300)
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() {
         runOnUiThread {
             pendingLive = true
-            Toast.makeText(this, "✅ CONNECTED - WAITING FOR VIDEO DATA...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "✅ CONNECTED - SENDING VIDEO NOW...", Toast.LENGTH_SHORT).show()
             webView.evaluateJavascript("document.getElementById('mainBtn').innerText='SENDING...';", null)
-            openGlView.postDelayed({
-                if (pendingLive) {
-                    pendingLive = false
-                    isLive = true
-                    Toast.makeText(this, "✅ REAL LIVE - ON AIR", Toast.LENGTH_LONG).show()
-                    webView.evaluateJavascript("onRealLive();", null)
-                }
-            }, 8000)
         }
     }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ FAILED: $reason", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ FAILED: $reason - Check Key + Internet", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
     override fun onNewBitrate(bitrate: Long) {
         if (pendingLive && bitrate > 0) {
             pendingLive = false
-            runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - ON AIR - REACHING DESTINATION", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null) }
+            runOnUiThread { isLive = true; Toast.makeText(this, "✅ REAL LIVE - ON AIR - NOT JUST CAMERA", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null) }
         }
     }
     override fun onDisconnect() { runOnUiThread { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) } }
+    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "❌ AUTH ERROR - Wrong Stream Key - Get fresh key from Studio", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthSuccess() {}
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() {
+        if (::studioContainer.isInitialized && studioContainer.visibility == android.view.View.VISIBLE) { studioContainer.visibility = android.view.View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch(e: Exception) {}; return }
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
 }
