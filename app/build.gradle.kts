@@ -32,8 +32,6 @@ android {
     buildFeatures {
         compose = true
     }
-    // DELETED: composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    // That old line was the breaker. The new plugin above replaces it.
 }
 
 dependencies {
@@ -44,11 +42,16 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+
+    // Firebase - Real - reads google-services.json
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
+
+    // Real RTMP streaming
     implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
-    // --- ADDED ONLY - Google Login - Proven stable - Firebase docs ---
+
+    // Real Google Login - Credential Manager
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
