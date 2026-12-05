@@ -26,17 +26,15 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.library.generic.GenericStream
-import com.pedro.library.rtmp.RtmpClient
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    // SINGLE ENCODER - shared for Facebook + YouTube
-    private var genericStream: GenericStream? = null
-    private var fbClient: RtmpClient? = null
-    private var ytClient: RtmpClient? = null
+    // OFFICIAL MultiCamera2 - 1 encoder -> 2 RTMP - Facebook index 0, YouTube index 1
+    private var multiCamera: MultiCamera2? = null
     private var isLive = false; private var pendingLive = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -67,14 +65,23 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
             overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate() } catch (e: Exception) {}
     }
-    private fun applyOverlaysToStream() {
+    private fun applyOverlaysToStream(cam: MultiCamera2?) {
+        if (cam == null) return
         try { if (!showLogoOnStream && !showTitleOnStream && !showHeadingOnStream && !showScrollOnStream) return
             val view = buildOverlayView(); refreshOverlayView()
-            val gs = genericStream ?: return
             val fc = Class.forName("com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender"); val f = fc.getDeclaredConstructor().newInstance()
             fc.getMethod("setView", View::class.java).invoke(f, view)
-            val giM = gs.javaClass.methods.firstOrNull { it.name == "getGlInterface" } ?: return; val gi = giM.invoke(gs) ?: return
+            val giM = cam.javaClass.methods.firstOrNull { it.name == "getGlInterface" } ?: return; val gi = giM.invoke(cam) ?: return
             val sf = gi.javaClass.methods.firstOrNull { it.name == "setFilter" && it.parameterTypes.size == 1 } ?: return; sf.invoke(gi, f) } catch (e: Exception) {}
+    }
+    private val secondChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "YOUTUBE CONNECTED TOO - 1 ENCODER", Toast.LENGTH_LONG).show() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YT failed: $reason"); Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show() } }
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() {}
+        override fun onAuthError() { runOnUiThread { Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Wrong Key", Toast.LENGTH_LONG).show() } }
+        override fun onAuthSuccess() {}
     }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
@@ -152,8 +159,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        // ONE GenericStream = ONE encoder for BOTH destinations
-        genericStream = GenericStream(this, this, openGlView)
+        // OFFICIAL: 2 RTMP checkers, 0 RTSP -> MultiCamera2(openGlView, [fb, yt], null)
+        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -252,14 +259,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div class="card"><b>4. SCROLLING TEXT</b><input id="editScrollText" value="📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live -" oninput="syncOverlay()"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" id="removeScrollBtn" style="display:none" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><input type="file" accept="image/*,video/*" onchange="loadFile(this)"><p id="fileChosenLabel" style="color:#aaa">No file chosen yet</p><button class="btn btn-dark" id="playFileBtn" style="display:none" onclick="playFile()">▶ Play File</button><button class="btn btn-green" id="addFileBtn" style="display:none" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeFileBtn" style="display:none" onclick="removeFromScreen('ovFile')">Remove</button></div>
         <div class="stickyBottom"><button class="btn btn-green" onclick="closeStudio()">✅ DONE - BACK TO LIVE</button></div></div>
-        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2>📺 ONE STUDIO - JSTV</h2><p style="color:#00ff88">Tick 1 or both, get key, GO LIVE - 1 Encoder, Direct</p>
+        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2>📺 ONE STUDIO - JSTV</h2><p style="color:#00ff88">Tick 1 or both, get key, GO LIVE - MultiCamera2 - 1 Encoder</p>
         <div class="card" style="border:2px solid #FFD700"><b>☑️ 1. TICK WHERE YOU WANT TO GO LIVE</b>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook Studio <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube Studio <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label></div>
         <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK STUDIO - KEY GROUP</b><div style="display:flex;gap:8px"><button class="smallBtn" style="background:#1877F2;color:#fff;flex:1" onclick="tapPlatform('fb')">↗ OPEN FACEBOOK STUDIO IN CHROME</button></div><div class="keyGroup"><label>Facebook Stream Key</label><div class="keyRow"><input id="destFbKey" placeholder="Facebook Studio Stream Key"><button class="smallBtn" style="background:#fff;color:#000" onclick="pasteInto('fb')">📋 PASTE</button><button class="smallBtn" style="background:#00ff88;color:#000" onclick="addKeyFromBox('fb')">✅ ADD</button></div><p id="fbKeyState" style="color:#aaa;font-size:12px">No key yet</p></div></div>
         <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE STUDIO - KEY GROUP</b><div style="display:flex;gap:8px"><button class="smallBtn" style="background:#FF0000;color:#fff;flex:1" onclick="tapPlatform('yt')">↗ OPEN YOUTUBE STUDIO IN CHROME</button></div><div class="keyGroup"><label>YouTube Stream Key</label><div class="keyRow"><input id="destYtKey" placeholder="YouTube Studio Stream Key"><button class="smallBtn" style="background:#fff;color:#000" onclick="pasteInto('yt')">📋 PASTE</button><button class="smallBtn" style="background:#00ff88;color:#000" onclick="addKeyFromBox('yt')">✅ ADD</button></div><p id="ytKeyState" style="color:#aaa;font-size:12px">No key yet</p></div></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
-        <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT - 1 ENCODER</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
+        <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT - MultiCamera2</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
         <script>
         window.onerror=function(m){try{if(window.Android)Android.onJsError(String(m))}catch(e){}return false};
         let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false};let platformTicked={fb:false,yt:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;let coolOn=true;
@@ -363,11 +370,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         webView.loadDataWithBaseURL("https://jstv.local", html, "text/html", "UTF-8", null)
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun startCameraPreview() { try { if (!hasPermissions()) return; val gs = genericStream ?: return; if (gs.isStreaming) return; if (gs.isOnPreview) return; gs.startPreview(currentFacing, 960, 540) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (genericStream?.isOnPreview == true) genericStream?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; cam.startPreview(currentFacing, 960, 540, 20, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch(e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (genericStream?.isOnPreview == true) genericStream?.stopPreview() } catch (e: Exception) {} }
-    override fun onDestroy() { super.onDestroy(); try { genericStream?.stopStream() } catch (e: Exception) {}; try { if (genericStream?.isOnPreview == true) genericStream?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onDestroy() { super.onDestroy(); try { multiCamera?.stopStream() } catch (e: Exception) {}; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
@@ -377,51 +384,50 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun onPageChanged(page: String) { }
         @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg); Toast.makeText(this@MainActivity, "JS Error: $msg", Toast.LENGTH_LONG).show() } }
         @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
-        @JavascriptInterface fun pauseLive() { runOnUiThread { try { genericStream?.javaClass?.methods?.firstOrNull { it.name == "disableVideo" }?.invoke(genericStream); genericStream?.javaClass?.methods?.firstOrNull { it.name == "disableAudio" }?.invoke(genericStream) } catch(e: Exception) {} } }
-        @JavascriptInterface fun resumeLive() { runOnUiThread { try { genericStream?.javaClass?.methods?.firstOrNull { it.name == "enableVideo" }?.invoke(genericStream); genericStream?.javaClass?.methods?.firstOrNull { it.name == "enableAudio" }?.invoke(genericStream) } catch(e: Exception) {} } }
+        @JavascriptInterface fun pauseLive() { runOnUiThread { try { multiCamera?.disableVideo(); multiCamera?.disableAudio() } catch(e: Exception) {} } }
+        @JavascriptInterface fun resumeLive() { runOnUiThread { try { multiCamera?.enableVideo(); multiCamera?.enableAudio() } catch(e: Exception) {} } }
         @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; webView.evaluateJavascript("document.getElementById('studioPicker').style.display='none';", null); openStudioInChrome(np); studioContainer.visibility = View.VISIBLE; studioContainer.bringToFront(); showStudioHelp() } }
         @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; if (txt.isBlank()) { Toast.makeText(this@MainActivity, "Clipboard empty - COPY key in Studio first", Toast.LENGTH_LONG).show(); return@runOnUiThread }; webView.evaluateJavascript("onPastedIntoBox('${np}','${txt.replace("'", "")}');", null) } catch(e: Exception) { Toast.makeText(this@MainActivity, "Paste failed", Toast.LENGTH_LONG).show() } } }
         @JavascriptInterface fun startLive(ytKey: String, fbKey: String) { runOnUiThread { startRealStream(ytKey, fbKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { try { if (isLive) { Toast.makeText(this@MainActivity, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return@runOnUiThread }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; genericStream?.switchCamera() } catch (e: Exception) {} } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { try { if (isLive) { Toast.makeText(this@MainActivity, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return@runOnUiThread }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; multiCamera?.switchCamera() } catch (e: Exception) {} } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube Studio in Chrome for real comments", Toast.LENGTH_LONG).show() } }
         @JavascriptInterface fun sendCommentReply(platform: String, commentId: String, author: String, text: String) { runOnUiThread { sendCommentReply(platform, commentId, author, text) } }
     }
-    // SINGLE ENCODER - 1 VideoEncoder -> 2 RtmpClients (Facebook + YouTube) - NO 2nd encoder, NO crash, NO cloud restream
+    // OFFICIAL MultiCamera2 - 1 encoder -> Facebook (0) + YouTube (1)
     private fun startRealStream(ytKeyRaw: String, fbKeyRaw: String) {
         if (isLive || pendingLive) return
         val ytKey = cleanStreamKey(ytKeyRaw, false); val fbKey = cleanStreamKey(fbKeyRaw, true)
         val ytUrl = if (ytKey.isNotBlank()) "rtmps://a.rtmps.youtube.com:443/live2/$ytKey" else ""
         val fbUrl = if (fbKey.isNotBlank()) "rtmps://live-api-s.facebook.com:443/rtmp/$fbKey" else ""
         if (ytUrl.isBlank() && fbUrl.isBlank()) { Toast.makeText(this, "Paste a Stream Key first", Toast.LENGTH_LONG).show(); return }
-        pendingLive = true; Toast.makeText(this, "CONNECTING JSTV DIRECT - 1 ENCODER to ${if(fbUrl.isNotBlank() && ytUrl.isNotBlank()) "Facebook + YouTube" else if(fbUrl.isNotBlank()) "Facebook" else "YouTube"}...", Toast.LENGTH_SHORT).show()
-        val gs = genericStream ?: return
-        try { if (gs.isOnPreview) gs.stopPreview() } catch(e: Exception) {}
-        // Prepare ONCE - 960x540, 20fps, 900kbps, keyframe 2s - adaptive: if phone is weak, it will still hold
-        if (!gs.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
+        pendingLive = true; Toast.makeText(this, "CONNECTING JSTV DIRECT - MultiCamera2...", Toast.LENGTH_SHORT).show()
+        val cam = multiCamera ?: return
+        try { if (cam.isOnPreview) cam.stopPreview() } catch(e: Exception) {}
+        if (!cam.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
         val rot = CameraHelper.getCameraOrientation(this)
-        if (!gs.prepareVideo(960, 540, 20, 900 * 1024, 2, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
-        try { gs.startPreview(currentFacing, 960, 540, rot) } catch(e: Exception) {}
-        applyOverlaysToStream()
-        // Create 2 lightweight clients - they share the SAME encoded packets
-        try {
-            if (fbUrl.isNotBlank()) { fbClient = RtmpClient(this); gs.addClient(fbClient!!); fbClient?.connect(fbUrl) }
-            if (ytUrl.isNotBlank()) { ytClient = RtmpClient(this); gs.addClient(ytClient!!); ytClient?.connect(ytUrl) }
-            gs.startStream()
-        } catch(e: Exception) { pendingLive = false; Log.e("JSTV_STREAM", "multi failed: ${e.message}"); Toast.makeText(this, "Start failed: ${e.message}", Toast.LENGTH_LONG).show() }
+        // prepareVideo in 2.8.2 docs: prepareVideo() + startPreview(facing, w, h, fps, rotation)
+        try { if (!cam.prepareVideo(960, 540, 20, 900 * 1024, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return } } catch(e: Exception) { Log.e("JSTV_STREAM", "prepareVideo: ${e.message}") }
+        try { cam.startPreview(currentFacing, 960, 540, 20, rot) } catch(e: Exception) {}
+        applyOverlaysToStream(cam)
+        // OFFICIAL: startStream(MultiType.RTMP, index, url)
+        if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl)
+        if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl)
     }
     private fun stopRealStream() {
-        try { genericStream?.stopStream() } catch (e: Exception) {}
-        try { fbClient?.disconnect(); ytClient?.disconnect() } catch(e: Exception) {}
-        fbClient = null; ytClient = null; isLive = false; pendingLive = false
-        try { if (genericStream?.isOnPreview == true) genericStream?.stopPreview() } catch(e: Exception) {}
+        try { multiCamera?.stopStream() } catch(e: Exception) {}
+        // Also stop each index - safe if already stopped
+        try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch(e: Exception) {}
+        try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch(e: Exception) {}
+        isLive = false; pendingLive = false
+        try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch(e: Exception) {}
         openGlView.postDelayed({ startCameraPreview() }, 400)
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "CONNECTED - SENDING VIDEO...", Toast.LENGTH_SHORT).show(); webView.evaluateJavascript("document.getElementById('mainBtn').innerText='SENDING...';", null) } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Stream failed: $reason"); Toast.makeText(this, "FAILED: $reason - Check Key + Internet", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
-    override fun onNewBitrate(bitrate: Long) { if (pendingLive && bitrate > 0) { pendingLive = false; runOnUiThread { isLive = true; Toast.makeText(this, "REAL LIVE - JSTV DIRECT - 1 ENCODER to Facebook + YouTube - ON AIR", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null); try { val lp = window.attributes; lp.screenBrightness = 0.4f; window.attributes = lp } catch(e: Exception) {} } } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { isLive = false; pendingLive = false; Log.e("JSTV_STREAM", "Stream failed: $reason"); Toast.makeText(this, "FAILED: $reason - Check Key + Internet", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
+    override fun onNewBitrate(bitrate: Long) { if (pendingLive && bitrate > 0) { pendingLive = false; runOnUiThread { isLive = true; Toast.makeText(this, "REAL LIVE - JSTV DIRECT - MultiCamera2 - ON AIR", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null); try { val lp = window.attributes; lp.screenBrightness = 0.4f; window.attributes = lp } catch(e: Exception) {} } } }
     override fun onDisconnect() { runOnUiThread { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "AUTH ERROR - Wrong Stream Key - Get fresh key from Studio", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthSuccess() {}
