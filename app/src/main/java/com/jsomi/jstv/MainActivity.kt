@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null)
+        multiCamera = MultiCamera2(this, arrayOf(this, secondChecker), null, null, null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -337,7 +337,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         let isLive=false,liveStartTime=0,liveDests=[];let isPaused=false;
         function togglePauseLive(){if(!isLive){alert('Start LIVE first');return}if(!isPaused){isPaused=true;document.getElementById('pauseBtn').innerText='RESUME';document.getElementById('pauseBanner').style.display='block';let s=document.getElementById('ovSaver');s.style.display='flex';document.getElementById('ovSaverTitle').innerText='PAUSED - BE RIGHT BACK';document.getElementById('ovSaverSub').innerText='Jehovah Shalom TV - Please wait';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs)+' • PAUSED';if(window.Android)Android.pauseLive();alert('PAUSED - Tap RESUME - Live does NOT end.')}else{resumeLive()}}
         function resumeLive(){isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs);if(window.Android)Android.resumeLive();alert('RESUMED')}
-        function switchToFileLive(){if(!isLive){alert('Start LIVE first');return}if(currentLiveMode==='loop'){setLiveMode('camera');document.getElementById('fileLiveBtn').innerText='FILE';alert('Back to CAMERA - Still LIVE')}else{if(!loopUrl){alert('No File yet - Go to STUDIO > LOOP FILE > Upload first');return}setLiveMode('loop');document.getElementById('fileLiveBtn').innerText='CAMERA';alert('Now showing FILE - Still LIVE.')}
+        function switchToFileLive(){if(!isLive){alert('Start LIVE first');return}if(currentLiveMode==='loop'){setLiveMode('camera');document.getElementById('fileLiveBtn').innerText='FILE';alert('Back to CAMERA - Still LIVE')}else{if(!loopUrl){alert('No File yet - Go to STUDIO > LOOP FILE > Upload first');return}setLiveMode('loop');document.getElementById('fileLiveBtn').innerText='CAMERA';alert('Now showing FILE - Still LIVE.')}}
         function tapPlatform(which){var w='yt';if(which==='fb'||which==='facebook'||which==='facebook studio')w='fb';if(which==='yt'||which==='youtube'||which==='youtube studio')w='yt';pendingPlatform=w;alert(w==='fb'?'FACEBOOK STUDIO:\n\n1. Chrome opens facebook.com/live/producer\n2. Login, Choose Page\n3. Streaming software\n4. Persistent key ON\n5. COPY key\n6. Back to JSTV > PASTE + ADD KEY':'YOUTUBE STUDIO:\n\n1. Chrome opens studio.youtube.com\n2. In Chrome tap ⋮ > Desktop site ON\n3. Create > Go live > Stream\n4. EYE to COPY key\n5. Back to JSTV > PASTE + ADD KEY');if(window.Android)Android.openPlatformStudio(w)}
         function setTick(which,checked){var w=(which==='fb'||which==='facebook')?'fb':'yt';platformTicked[w]=!!checked;safeSet('jstv_tick_fb',platformTicked.fb?'1':'0');safeSet('jstv_tick_yt',platformTicked.yt?'1':'0');refreshPlatformUI();syncTickBoxes()}
         function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}}
@@ -411,7 +411,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (cam.isOnPreview) cam.stopPreview() } catch(e: Exception) {}
         if (!cam.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
         val rot = CameraHelper.getCameraOrientation(this)
-        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, true, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
+        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
         try { cam.startPreview(currentFacing, 960, 540, 20, rot) } catch(e: Exception) {}
         applyOverlaysToStream(cam)
         try {
