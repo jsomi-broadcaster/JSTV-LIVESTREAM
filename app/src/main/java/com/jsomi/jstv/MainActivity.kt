@@ -125,14 +125,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun tryPauseResume(pause: Boolean) {
         val cam = multiCamera ?: return
         try {
-            val names = if (pause) listOf("disableVideo", "disableAudio") else listOf("enableVideo", "enableAudio")
-            for (n in names) {
-                try {
-                    val m = cam.javaClass.methods.firstOrNull { it.name == n } ?: continue
-                    if (m.parameterTypes.isEmpty()) m.invoke(cam)
-                    else if (m.parameterTypes.size == 2) { try { m.invoke(cam, MultiType.RTMP, 0) } catch (e: Exception) {}; try { m.invoke(cam, MultiType.RTMP, 1) } catch (e: Exception) {} }
-                } catch (e: Exception) {}
-            }
+            if (pause) { cam.disableVideo(); cam.disableAudio() }
+            else { cam.enableVideo(); cam.enableAudio() }
         } catch (e: Exception) {}
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
@@ -173,7 +167,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null, null, null)
+        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -417,7 +411,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (cam.isOnPreview) cam.stopPreview() } catch(e: Exception) {}
         if (!cam.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
         val rot = CameraHelper.getCameraOrientation(this)
-        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
+        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, true, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
         try { cam.startPreview(currentFacing, 960, 540, 20, rot) } catch(e: Exception) {}
         applyOverlaysToStream(cam)
         try {
