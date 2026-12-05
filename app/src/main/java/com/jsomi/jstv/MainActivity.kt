@@ -417,7 +417,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try { if (cam.isOnPreview) cam.stopPreview() } catch(e: Exception) {}
         if (!cam.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); return }
         val rot = CameraHelper.getCameraOrientation(this)
-        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, true, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
+        if (!cam.prepareVideo(960, 540, 20, 900 * 1024, rot)) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); return }
         try { cam.startPreview(currentFacing, 960, 540, 20, rot) } catch(e: Exception) {}
         applyOverlaysToStream(cam)
         try {
