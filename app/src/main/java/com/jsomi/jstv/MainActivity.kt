@@ -124,8 +124,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onAuthSuccess() {}
     }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
-        if (perms.values.all { it }) { openGlView.post { startCameraPreview() } } else { Toast.makeText(this, "Camera & Mic permissions are required", Toast.LENGTH_LONG).show() }
+    // ONLY CHANGE - PERMISSION ORDER: 1.Camera -> 2.Mic -> 3.Notifications -> Camera opens
+    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openGlView.post { startCameraPreview() }
+        }
+    }
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        openGlView.post { startCameraPreview() }
+    }
+    private fun askPermissionsInOrder() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openGlView.post { startCameraPreview() }
+        }
     }
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun saveLastLogin() { prefs().edit().putString("last_jstv_uid", jstvUserId).putString("last_jstv_email", jstvUserEmail).putString("last_jstv_name", jstvUserName).apply() }
@@ -176,7 +198,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             webView.evaluateJavascript("onGoogleLogin($args);", null)
         }
     }
-    // CHANGE 2 - Google popup shows JSTV Live, not PRISM. Name comes from here + Google Cloud Console app name
     private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
         pendingAuthMode = mode
         Toast.makeText(this, "Choose an account to continue to JSTV Live", Toast.LENGTH_SHORT).show()
@@ -206,8 +227,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
     private fun doFacebookLogin() {
-        // CHANGE 1 - Facebook button like PRISM. Facebook SDK needs approval, so for now use JSTV account via Google/Email.
-        // Button is there, branded, and does not crash. When Facebook SDK is added, this will open real Facebook login.
         Toast.makeText(this, "Continue with Facebook - JSTV: Use Google or Email for now, Facebook login coming", Toast.LENGTH_LONG).show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -258,7 +277,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         rtmpCamera = RtmpCamera2(openGlView, this)
         rtmpCamera2 = RtmpCamera2(openGlView, secondChecker)
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
+        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { /* Wait for OK on p2 - ask in order 1.Camera 2.Mic 3.Notifications */ } else { openGlView.post { startCameraPreview() } }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
@@ -316,7 +335,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .googleBtn{background:#fff;color:#111 !important;border:1px solid #ddd !important}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
-        <div id="p2" class="page"><div style="text-align:center;padding:20px 10px 10px"><div style="width:64px;height:64px;background:gold;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:18px">JSTV</div><h2 style="font-size:22px;color:#111">Please grant the following<br>permission to use JSTV app.</h2></div><div class="prismRow"><div class="prismIcon">📷</div><div><b style="color:#111">1. Camera (Required)</b><p style="color:#666;font-size:13px">Permission required for live streaming, video recording, and photo shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🎤</div><div><b style="color:#111">2. Microphone (Required)</b><p style="color:#666;font-size:13px">Permission required for voice recording during live streaming and video shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🔔</div><div><b style="color:#111">3. Notifications</b><p style="color:#666;font-size:13px">Permission required for the indication of information related to Live Streaming.</p></div></div><div style="padding:20px 0"><button class="btn" style="background:#111;color:#fff" onclick="show('p3')">OK</button></div></div>
+        <div id="p2" class="page"><div style="text-align:center;padding:20px 10px 10px"><div style="width:64px;height:64px;background:gold;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:18px">JSTV</div><h2 style="font-size:22px;color:#111">Please grant the following<br>permission to use JSTV app.</h2></div><div class="prismRow"><div class="prismIcon">📷</div><div><b style="color:#111">1. Camera (Required)</b><p style="color:#666;font-size:13px">Permission required for live streaming, video recording, and photo shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🎤</div><div><b style="color:#111">2. Microphone (Required)</b><p style="color:#666;font-size:13px">Permission required for voice recording during live streaming and video shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🔔</div><div><b style="color:#111">3. Notifications</b><p style="color:#666;font-size:13px">Permission required for the indication of information related to Live Streaming.</p></div></div><div style="padding:20px 0"><button class="btn" style="background:#111;color:#fff" onclick="requestJstvPermissions()">OK</button></div></div>
         <div id="p3" class="page"><div style="text-align:center;padding:10px 0 6px"><div style="width:56px;height:56px;background:gold;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:16px;box-shadow:0 4px 14px rgba(255,215,0,.4)">JSTV</div><h1 style="font-size:30px">JSTV Live Studio</h1><p style="color:#aaa;font-size:13px;margin:8px 0 18px">Powerful video production kit<br>for JSTV creators</p></div><button class="btn fbBtn" onclick="facebookLogin()">f &nbsp; Continue with Facebook</button><button class="btn googleBtn" onclick="googleLogin('signin')">G &nbsp; Google</button><p style="color:#666;font-size:12px;text-align:center;margin:14px 0 4px">---------------- OR ----------------</p><p style="color:#aaa;font-size:13px;text-align:center">JSTV login - Sign up / in with email</p><input id="authName" placeholder="Your Name (for Sign Up)"><input id="authEmail" placeholder="Email - e.g. you@gmail.com"><div style="display:flex;gap:6px"><input id="authPass" type="password" placeholder="Password - 6+ characters" style="flex:1"><button class="smallBtn" style="background:#333;color:#fff" onclick="togglePass()">👁</button></div><button class="btn btn-green" onclick="emailAuth('signup')">Sign Up with Email</button><button class="btn btn-blue" onclick="emailAuth('signin')">Sign In with Email</button><button class="linkBtn" onclick="forgotPassword()">Forgot Password? Send Reset Link</button><p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button><p style="color:#555;font-size:11px;text-align:center;margin-top:10px">To continue, Google will share your name, email and profile picture with JSTV Live.</p></div>
         <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE - JSTV DIRECT + SETUP IN VIDEO</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="togglePreview()">👁 PREVIEW</div></div></div>
@@ -341,6 +360,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <script>
         let loggedInEmail='';
         function show(id){if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first - Sign Up or Sign In');return;}document.querySelectorAll('.page').forEach(p=>p.classList.remove('show'));document.getElementById(id).classList.add('show');window.scrollTo(0,0);}
+        function requestJstvPermissions(){ if(window.Android) Android.requestPermissionsInOrder(); show('p3'); }
         function onBackFromStudio(){ document.getElementById('channelsPage').style.display='block'; alert('Welcome back! Paste the Stream Key you just copied, then tap GO LIVE'); }
         function togglePass(){let el=document.getElementById('authPass');el.type=el.type==='password'?'text':'password';}
         function googleLogin(m){if(window.Android)Android.googleLogin(m||'signin');}
@@ -425,6 +445,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onPause() { super.onPause(); if (!isLive && rtmpCamera?.isOnPreview == true) { try { rtmpCamera?.stopPreview() } catch (e: Exception) {} } }
     override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; try { rtmpCamera2?.stopStream() } catch (e: Exception) {} }
     inner class JsBridge {
+        @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
         @JavascriptInterface fun facebookLogin() { runOnUiThread { doFacebookLogin() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
