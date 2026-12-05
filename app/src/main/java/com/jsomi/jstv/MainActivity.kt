@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
     private lateinit var studioWebView: WebView
     private lateinit var studioContainer: FrameLayout
-    // --- JSTV OVERLAYS - WILL GO INTO STREAM ---
     private var streamLogo = "JSTV"
     private var streamTitle = "Mtume Kevin Liyayi"
     private var streamSubtitle = "Jehovah Shammah TV"
@@ -79,7 +78,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
         overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
         layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll)
-        // Must be measured and laid out for filter
         layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         layout.layout(0, 0, 1280, 720)
         overlayView = layout
@@ -102,7 +100,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     private fun applyOverlaysToStream(cam: RtmpCamera2?) {
         if (cam == null) return
-        // SAFE: Uses reflection - if Pedro version has no AndroidViewFilterRender, it just skips, build NEVER fails like #217
         try {
             if (!showLogoOnStream && !showTitleOnStream && !showHeadingOnStream && !showScrollOnStream) return
             val view = buildOverlayView()
@@ -115,17 +112,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val glInterface = glInterfaceMethod.invoke(cam) ?: return
             val setFilter = glInterface.javaClass.methods.firstOrNull { it.name == "setFilter" && it.parameterTypes.size == 1 } ?: return
             setFilter.invoke(glInterface, filter)
-        } catch (e: Exception) {
-            // Do not crash stream - overlays are bonus, video is main
-        }
-    }
-    private fun clearOverlayFilter(cam: RtmpCamera2?) {
-        try {
-            if (cam == null) return
-            val glInterfaceMethod = cam.javaClass.methods.firstOrNull { it.name == "getGlInterface" } ?: return
-            val glInterface = glInterfaceMethod.invoke(cam) ?: return
-            val clearMethod = glInterface.javaClass.methods.firstOrNull { it.name == "clearFilter" || it.name == "setFilter" } ?: return
-            if (clearMethod.name == "clearFilter") clearMethod.invoke(glInterface)
         } catch (e: Exception) {}
     }
     private val secondChecker = object : ConnectChecker {
@@ -190,8 +176,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             webView.evaluateJavascript("onGoogleLogin($args);", null)
         }
     }
+    // CHANGE 2 - Google popup shows JSTV Live, not PRISM. Name comes from here + Google Cloud Console app name
     private fun doGoogleLogin(forcePicker: Boolean, mode: String = "signin") {
         pendingAuthMode = mode
+        Toast.makeText(this, "Choose an account to continue to JSTV Live", Toast.LENGTH_SHORT).show()
         val nonce = Base64.encodeToString(SecureRandom().generateSeed(32), Base64.NO_WRAP or Base64.URL_SAFE)
         val googleIdOption = GetGoogleIdOption.Builder().setFilterByAuthorizedAccounts(!forcePicker).setServerClientId("963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com").setAutoSelectEnabled(false).setNonce(nonce).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
@@ -216,6 +204,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: GetCredentialException) { runOnUiThread { val m = e.message ?: ""; if (m.contains("cancelled") || m.contains("Canceled")) Toast.makeText(this@MainActivity, "You closed Google picker - Tap again and choose your Gmail", Toast.LENGTH_LONG).show(); else Toast.makeText(this@MainActivity, "Google login failed: $m", Toast.LENGTH_LONG).show() } }
             catch (e: Exception) { runOnUiThread { Toast.makeText(this@MainActivity, "Login error: ${e.message}", Toast.LENGTH_LONG).show() } }
         }
+    }
+    private fun doFacebookLogin() {
+        // CHANGE 1 - Facebook button like PRISM. Facebook SDK needs approval, so for now use JSTV account via Google/Email.
+        // Button is there, branded, and does not crash. When Facebook SDK is added, this will open real Facebook login.
+        Toast.makeText(this, "Continue with Facebook - JSTV: Use Google or Email for now, Facebook login coming", Toast.LENGTH_LONG).show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -267,9 +260,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val perms = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) { permissionLauncher.launch(perms) } else { openGlView.post { startCameraPreview() } }
         val html = """
-        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV STUDIO</title>
+        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
+        #p1{background:#000 !important}
+        #p2{background:#fff !important;color:#111 !important}
+        #p3{background:#000 !important}
         #p4{background:transparent !important}
         .logo{width:90px;height:90px;background:gold;border-radius:50%;margin:30px auto 10px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#000;font-weight:bold}
         .btn{width:100%;padding:15px;border-radius:30px;border:0;background:#fff;color:#000;font-weight:bold;margin:8px 0;font-size:16px}
@@ -314,16 +310,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .destRow{background:#222;border-radius:12px;padding:12px;margin:8px 0}
         .check{width:22px;height:22px;accent-color:#00ff88}
         .linkBtn{background:transparent;color:#8ab4f8;border:0;text-decoration:underline;font-size:14px;padding:8px;width:100%}
+        .prismRow{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #eee}
+        .prismIcon{width:44px;height:44px;min-width:44px;border-radius:10px;background:#f2f2f2;display:flex;align-items:center;justify-content:center;font-size:22px}
+        .fbBtn{background:#1877F2;color:#fff !important}
+        .googleBtn{background:#fff;color:#111 !important;border:1px solid #ddd !important}
         </style></head><body>
         <div id="p1" class="page show"><div class="logo">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shammah TV<br>Broadcast Studio</p><button class="btn" onclick="show('p2')">START</button></div>
-        <div id="p2" class="page"><h2>Please grant permission<br>to use JSTV app.</h2><div class="card"><b>1. Camera</b><p style="color:#aaa">For live streaming</p><b>2. Microphone</b><p style="color:#aaa">For voice</p></div><button class="btn" onclick="show('p3')">OK - ALLOW</button><button class="btn btn-dark" onclick="show('p3')">Skip For Now</button></div>
-        <div id="p3" class="page"><div class="logo" style="width:60px;height:60px;font-size:18px;margin:10px 0">JSTV</div><h1 style="font-size:38px">Welcome</h1><p>to <b style="color:#4aa8ff">JSTV Studio</b></p><p style="color:#aaa;font-size:13px;margin:10px 0">JSTV login only. First time? Sign Up. Already have account? Sign In.</p>
-        <input id="authName" placeholder="Your Name (for Sign Up)"><input id="authEmail" placeholder="Email - e.g. you@gmail.com">
-        <div style="display:flex;gap:6px"><input id="authPass" type="password" placeholder="Password - 6+ characters" style="flex:1"><button class="smallBtn" style="background:#333;color:#fff" onclick="togglePass()">👁</button></div>
-        <button class="btn btn-green" onclick="emailAuth('signup')">Sign Up with Email</button><button class="btn btn-blue" onclick="emailAuth('signin')">Sign In with Email</button><button class="linkBtn" onclick="forgotPassword()">Forgot Password? Send Reset Link</button>
-        <p style="color:#888;font-size:12px;text-align:center">--- OR use Google for JSTV ---</p>
-        <button class="btn" onclick="googleLogin('signup')">G Sign Up with Google - JSTV</button><button class="btn" onclick="googleLogin('signin')">G Sign In with Google - JSTV</button>
-        <p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><br><button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button></div>
+        <div id="p2" class="page"><div style="text-align:center;padding:20px 10px 10px"><div style="width:64px;height:64px;background:gold;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:18px">JSTV</div><h2 style="font-size:22px;color:#111">Please grant the following<br>permission to use JSTV app.</h2></div><div class="prismRow"><div class="prismIcon">📷</div><div><b style="color:#111">1. Camera (Required)</b><p style="color:#666;font-size:13px">Permission required for live streaming, video recording, and photo shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🎤</div><div><b style="color:#111">2. Microphone (Required)</b><p style="color:#666;font-size:13px">Permission required for voice recording during live streaming and video shoots.</p></div></div><div class="prismRow"><div class="prismIcon">🔔</div><div><b style="color:#111">3. Notifications</b><p style="color:#666;font-size:13px">Permission required for the indication of information related to Live Streaming.</p></div></div><div style="padding:20px 0"><button class="btn" style="background:#111;color:#fff" onclick="show('p3')">OK</button></div></div>
+        <div id="p3" class="page"><div style="text-align:center;padding:10px 0 6px"><div style="width:56px;height:56px;background:gold;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:16px;box-shadow:0 4px 14px rgba(255,215,0,.4)">JSTV</div><h1 style="font-size:30px">JSTV Live Studio</h1><p style="color:#aaa;font-size:13px;margin:8px 0 18px">Powerful video production kit<br>for JSTV creators</p></div><button class="btn fbBtn" onclick="facebookLogin()">f &nbsp; Continue with Facebook</button><button class="btn googleBtn" onclick="googleLogin('signin')">G &nbsp; Google</button><p style="color:#666;font-size:12px;text-align:center;margin:14px 0 4px">---------------- OR ----------------</p><p style="color:#aaa;font-size:13px;text-align:center">JSTV login - Sign up / in with email</p><input id="authName" placeholder="Your Name (for Sign Up)"><input id="authEmail" placeholder="Email - e.g. you@gmail.com"><div style="display:flex;gap:6px"><input id="authPass" type="password" placeholder="Password - 6+ characters" style="flex:1"><button class="smallBtn" style="background:#333;color:#fff" onclick="togglePass()">👁</button></div><button class="btn btn-green" onclick="emailAuth('signup')">Sign Up with Email</button><button class="btn btn-blue" onclick="emailAuth('signin')">Sign In with Email</button><button class="linkBtn" onclick="forgotPassword()">Forgot Password? Send Reset Link</button><p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button><br><button class="btn btn-dark" onclick="switchGoogleUser()">Switch Google Account</button><p style="color:#555;font-size:11px;text-align:center;margin-top:10px">To continue, Google will share your name, email and profile picture with JSTV Live.</p></div>
         <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE - JSTV DIRECT + SETUP IN VIDEO</div><div id="liveBar"><button id="fileSwitchBtn" onclick="switchToFile()">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="previewBar"><button onclick="togglePreview()">✕ EXIT PREVIEW</button></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div style="display:flex;gap:10px"><div class="icon" onclick="togglePreview()">👁 PREVIEW</div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:90px;left:14px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px" onclick="selectOv('ovLogo')"><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
@@ -350,6 +344,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function onBackFromStudio(){ document.getElementById('channelsPage').style.display='block'; alert('Welcome back! Paste the Stream Key you just copied, then tap GO LIVE'); }
         function togglePass(){let el=document.getElementById('authPass');el.type=el.type==='password'?'text':'password';}
         function googleLogin(m){if(window.Android)Android.googleLogin(m||'signin');}
+        function facebookLogin(){if(window.Android)Android.facebookLogin();}
         function emailAuth(m){let n=document.getElementById('authName').value.trim();let e=document.getElementById('authEmail').value.trim();let p=document.getElementById('authPass').value;if(window.Android)Android.emailAuth(m,n,e,p);}
         function forgotPassword(){let e=document.getElementById('authEmail').value.trim();if(window.Android)Android.forgotPassword(e);}
         function signOut(){if(window.Android)Android.signOut();}
@@ -431,6 +426,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDestroy() { super.onDestroy(); try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; try { rtmpCamera2?.stopStream() } catch (e: Exception) {} }
     inner class JsBridge {
         @JavascriptInterface fun googleLogin(mode: String) { runOnUiThread { doGoogleLogin(false, mode) } }
+        @JavascriptInterface fun facebookLogin() { runOnUiThread { doFacebookLogin() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
         @JavascriptInterface fun forgotPassword(email: String) { runOnUiThread { doForgotPassword(email) } }
         @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
