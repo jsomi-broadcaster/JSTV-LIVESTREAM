@@ -125,8 +125,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun tryPauseResume(pause: Boolean) {
         val cam = multiCamera ?: return
         try {
-            if (pause) { cam.disableVideo(); cam.disableAudio() }
-            else { cam.enableVideo(); cam.enableAudio() }
+            val names = if (pause) listOf("disableVideo", "disableAudio") else listOf("enableVideo", "enableAudio")
+            for (n in names) {
+                try {
+                    val m = cam.javaClass.methods.firstOrNull { it.name == n } ?: continue
+                    if (m.parameterTypes.isEmpty()) m.invoke(cam)
+                    else if (m.parameterTypes.size == 2) { try { m.invoke(cam, MultiType.RTMP, 0) } catch (e: Exception) {}; try { m.invoke(cam, MultiType.RTMP, 1) } catch (e: Exception) {} }
+                } catch (e: Exception) {}
+            }
         } catch (e: Exception) {}
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
