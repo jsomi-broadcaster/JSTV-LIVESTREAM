@@ -208,30 +208,6 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onPrismYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-    private fun createFbLivePrism(onReady: () -> Unit) {
-        val form = FormBody.Builder().add("title", "JSTV Live").add("status", "LIVE_NOW").add("access_token", fbPageToken).build()
-        val req = Request.Builder().url("https://graph.facebook.com/v18.0/$fbPageId/live_videos").post(form).build()
-        okClient.newCall(req).enqueue(object : Callback {
-            override fun onFailure(c: Call, e: IOException) { runOnUiThread { Toast.makeText(this@MainActivity, "Facebook Live failed: ${e.message}", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
-            override fun onResponse(c: Call, r: Response) { val body = r.body?.string() ?: ""; val url = JSONObject(body).optString("stream_url"); if (url.isEmpty()) { runOnUiThread { Toast.makeText(this@MainActivity, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) }; return }; fbPrismUrl = url; runOnUiThread { onReady() } }
-        })
-    }
-    private fun createYtLivePrism(onReady: () -> Unit) {
-        val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", "2026-01-01T00:00:00Z")).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
-        val req1 = Request.Builder().url("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails").addHeader("Authorization", "Bearer $ytAccessToken").post(RequestBody.create(MediaType.parse("application/json"), bJson.toString())).build()
-        okClient.newCall(req1).enqueue(object : Callback {
-            override fun onFailure(c: Call, e: IOException) { runOnUiThread { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
-            override fun onResponse(c: Call, r: Response) {
-                val bId = JSONObject(r.body?.string() ?: "{}").optString("id")
-                val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
-                val req2 = Request.Builder().url("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status").addHeader("Authorization", "Bearer $ytAccessToken").post(RequestBody.create(MediaType.parse("application/json"), sJson.toString())).build()
-                okClient.newCall(req2).enqueue(object : Callback {
-                    override fun onFailure(c: Call, e: IOException) {}
-                    override fun onResponse(c: Call, r2: Response) { val j = JSONObject(r2.body?.string() ?: "{}"); val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo"); ytPrismUrl = "${ing?.optString("ingestionAddress")}/${ing?.optString("streamName")}"; val bind = Request.Builder().url("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId").addHeader("Authorization", "Bearer $ytAccessToken").post(RequestBody.create(MediaType.parse("application/json"), "{}")).build(); okClient.newCall(bind).enqueue(object : Callback { override fun onFailure(c: Call, e: IOException) {} override fun onResponse(c: Call, r3: Response) { runOnUiThread { onReady() } } }) }
-                })
-            }
-        })
-    }
     private fun startPrismLive(wantFbP: Boolean, wantYtP: Boolean) {
         wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""
         if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
