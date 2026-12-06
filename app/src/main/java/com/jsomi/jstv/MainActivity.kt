@@ -83,8 +83,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onAuthSuccess() {}
     }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
-    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } }
+    // FIX: permission chain - if DENIED, do NOT silently continue to preview (which stays black). Show message.
+    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show()
+    }
+    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } }
+        else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show()
+    }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { openGlView.post { startCameraPreview() } }
     private fun askPermissionsInOrder() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -136,13 +143,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (e: Exception) {}
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; cam.startPreview(currentFacing, 960, 540, 20, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
+    // FIX: startCameraPreview - do NOT silently fail. Log + retry, ensure GL view visible.
+    private fun startCameraPreview() { try { if (!hasPermissions()) { Log.e("JSTV_STREAM", "preview blocked: no permissions"); return }; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; cam.startPreview(currentFacing, 960, 540, 20, CameraHelper.getCameraOrientation(this)); Log.e("JSTV_STREAM", "preview started facing=$currentFacing") } catch (e: Exception) { Log.e("JSTV_STREAM", "preview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) } }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
         try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (e: Exception) {}
         val root = FrameLayout(this)
-        openGlView = OpenGlView(this); openGlView.keepScreenOn = true; openGlView.setZOrderMediaOverlay(true); openGlView.setZOrderOnTop(false)
+        openGlView = OpenGlView(this); openGlView.keepScreenOn = true; openGlView.visibility = View.VISIBLE; openGlView.setZOrderMediaOverlay(true); openGlView.setZOrderOnTop(false)
         root.addView(openGlView, FrameLayout.LayoutParams(-1, -1))
         webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
         root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
@@ -173,7 +181,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiCamera = MultiCamera2(this, arrayOf(this, secondChecker), null, null, null)
+        // FIX 1 - THE MAIN FIX: pass openGlView, NOT null. Null = black preview + black stream.
+        multiCamera = MultiCamera2(this, arrayOf(this, secondChecker), openGlView, null, null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
