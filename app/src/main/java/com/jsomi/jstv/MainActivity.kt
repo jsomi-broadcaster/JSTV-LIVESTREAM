@@ -29,10 +29,10 @@ import com.pedro.library.multiple.MultiCamera2
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
-import okhttp3.*
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import androidx.appcompat.app.AlertDialog
+import android.app.AlertDialog
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
@@ -59,7 +59,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var fbPrismUrl = ""; private var ytPrismUrl = ""
     private var wantFb = false; private var wantYt = false
     private var fbConnected = false; private var ytConnected = false
-    private val okClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    private fun httpGet(urlStr: String, token: String, onDone: (String) -> Unit) {
+    Thread {
+        try {
+            val c = URL(urlStr).openConnection() as HttpURLConnection
+            c.requestMethod = "GET"; c.connectTimeout = 15000; c.readTimeout = 15000
+            if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+            val body = c.inputStream.bufferedReader().readText(); c.disconnect()
+            runOnUiThread { onDone(body) }
+        } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "Network failed: ${e.message}", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
+    }.start()
+}
+private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boolean, onDone: (String) -> Unit) {
+    Thread {
+        try {
+            val c = URL(urlStr).openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
+            c.setRequestProperty("Content-Type", if (isForm) "application/x-www-form-urlencoded" else "application/json")
+            if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+            c.outputStream.write(bodyStr.toByteArray()); c.outputStream.flush()
+            val body = try { c.inputStream.bufferedReader().readText() } catch (e: Exception) { c.errorStream?.bufferedReader()?.readText() ?: "" }
+            c.disconnect(); runOnUiThread { onDone(body) }
+        } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "Network failed: ${e.message}", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
+    }.start()
+}
     private fun prefs() = getSharedPreferences("jstv_users", MODE_PRIVATE)
     private fun buildOverlayView(): LinearLayout {
         if (overlayView != null) return overlayView!!
