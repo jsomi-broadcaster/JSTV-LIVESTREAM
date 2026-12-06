@@ -192,17 +192,39 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
     private fun fetchFbPagesPrism(userToken: String) {
-        val req = Request.Builder().url("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50").build()
-        okClient.newCall(req).enqueue(object : Callback {
-            override fun onFailure(c: Call, e: IOException) { runOnUiThread { Toast.makeText(this@MainActivity, "Facebook Pages failed: ${e.message}", Toast.LENGTH_LONG).show() } }
-            override fun onResponse(c: Call, r: Response) {
-                val arr = JSONObject(r.body?.string() ?: "{}").optJSONArray("data") ?: return
-                val names = mutableListOf<String>(); val ids = mutableListOf<String>(); val toks = mutableListOf<String>()
-                for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); names.add(o.optString("name")); ids.add(o.optString("id")); toks.add(o.optString("access_token")) }
-                runOnUiThread { if (names.isEmpty()) { Toast.makeText(this@MainActivity, "No Facebook Page found. Create a Page first.", Toast.LENGTH_LONG).show(); return@runOnUiThread }; AlertDialog.Builder(this@MainActivity).setTitle("Pick YOUR Facebook Page").setItems(names.toTypedArray()) { _, which -> fbPageId = ids[which]; fbPageToken = toks[which]; prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply(); webView.evaluateJavascript("onPrismFbAdded('${names[which].replace("'","")}');", null); Toast.makeText(this@MainActivity, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show() }.show() }
-            }
-        })
+    httpGet("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50", "") { body ->
+        val arr = JSONObject(body).optJSONArray("data") ?: return@httpGet
+        val names = mutableListOf<String>(); val ids = mutableListOf<String>(); val toks = mutableListOf<String>()
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); names.add(o.optString("name")); ids.add(o.optString("id")); toks.add(o.optString("access_token")) }
+        if (names.isEmpty()) { Toast.makeText(this, "No Facebook Page found. Create a Page first.", Toast.LENGTH_LONG).show(); return@httpGet }
+        AlertDialog.Builder(this).setTitle("Pick YOUR Facebook Page").setItems(names.toTypedArray()) { _, which ->
+            fbPageId = ids[which]; fbPageToken = toks[which]
+            prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply()
+            webView.evaluateJavascript("onPrismFbAdded('${names[which].replace("'","")}');", null)
+            Toast.makeText(this, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show()
+        }.show()
     }
+}
+private fun createFbLivePrism(onReady: () -> Unit) {
+    val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
+    httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
+        val url = JSONObject(body).optString("stream_url")
+        if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
+        fbPrismUrl = url; onReady()
+    }
+}
+private fun createYtLivePrism(onReady: () -> Unit) {
+    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", "2026-01-01T00:00:00Z")).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
+    httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
+        val bId = JSONObject(body1).optString("id")
+        val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
+        httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
+            val j = JSONObject(body2); val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
+            ytPrismUrl = "${ing?.optString("ingestionAddress")}/${ing?.optString("streamName")}"
+            httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
+        }
+    }
+}
     private fun loginYouTubePrism() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
