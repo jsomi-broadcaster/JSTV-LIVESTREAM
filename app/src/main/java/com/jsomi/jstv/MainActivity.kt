@@ -37,7 +37,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var jstvUserId = ""; private var jstvUserEmail = ""; private var jstvUserName = ""
-    // FIX: Firebase may not be configured - getInstance() throws. Make it nullable.
     private val firebaseAuth: FirebaseAuth? by lazy { try { FirebaseAuth.getInstance() } catch (e: Exception) { null } }
     private lateinit var studioWebView: WebView; private lateinit var studioContainer: FrameLayout
     private lateinit var studioKeyInput: EditText; private var studioPendingPlatform = ""
@@ -46,8 +45,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var streamHeading = "SUNDAY SERVICE LIVE"; private var streamScroll = "Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live"
     private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
-    // FIX: replacement for non-existent CameraHelper.getCameraOrientation(). Portrait=90, Landscape=0 for 960x540 landscape stream.
-    private fun streamRotation(): Int { return if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) 90 else 0 }
     private fun buildOverlayView(): LinearLayout {
         if (overlayView != null) return overlayView!!
         val layout = LinearLayout(this); layout.orientation = LinearLayout.VERTICAL; layout.setBackgroundColor(Color.TRANSPARENT)
@@ -60,7 +57,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     private fun refreshOverlayView() {
         try {
-            // FIX: overlay views were never built, so all ?. were null and sync did nothing.
             if (overlayView == null) buildOverlayView()
             overlayLogoTv?.text = streamLogo; overlayTitleTv?.text = streamTitle + "\n" + streamSubtitle; overlayHeadingTv?.text = streamHeading; overlayScrollTv?.text = streamScroll
             overlayLogoTv?.visibility = if (showLogoOnStream) View.VISIBLE else View.GONE
@@ -127,17 +123,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; if (k.length < 8) { Toast.makeText(this, "That key looks too short - Copy FULL Stream Key", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added to ${if(p=="fb") "Facebook Studio" else "YouTube Studio"} - Now tap START LIVE", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p=="fb") "FACEBOOK STUDIO - PHONE ONLY\n\n1. Chrome opens facebook.com/live/producer\n2. Login, Choose Page\n3. Streaming software\n4. Turn ON Persistent stream key\n5. LONG-PRESS > COPY\n6. Back to JSTV > PASTE + ADD KEY" else "YOUTUBE STUDIO - PHONE ONLY\n\n1. Chrome opens studio.youtube.com\n2. In Chrome tap ⋮ > Desktop site ON\n3. Create > Go live > Stream\n4. EYE > COPY\n5. Back to JSTV > PASTE + ADD KEY"; android.app.AlertDialog.Builder(this).setTitle(if(p=="fb") "Facebook Studio - Find Stream Key" else "YouTube Studio - Find Stream Key").setMessage(msg).setPositiveButton("GOT IT") { d,_ -> d.dismiss() }.show() }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); if (isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
-    // FIX: disable/enable are no-arg methods on Camera2Base. Old reflection with (MultiType, index) never matched / never paused.
+    // FIXED: Camera2Base has NO disableVideo/enableVideo - only disableAudio/enableAudio. Video pause = BE RIGHT BACK saver in JS.
     private fun tryPauseResume(pause: Boolean) {
         val cam = multiCamera ?: return
-        try {
-            if (pause) { cam.disableVideo(); cam.disableAudio() } else { cam.enableVideo(); cam.enableAudio() }
-        } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") }
+        try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") }
     }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun startCameraPreview() { try { if (!hasPermissions()) { Log.e("JSTV_STREAM", "preview blocked: no permissions"); return }; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; cam.startPreview(currentFacing, 960, 540, 20, streamRotation()); Log.e("JSTV_STREAM", "preview started facing=$currentFacing") } catch (e: Exception) { Log.e("JSTV_STREAM", "preview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) } }
-    // FIX: switchCamera() only works while preview is running. Old code stopped preview first, so flip did nothing.
-    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; val cam = multiCamera ?: return; if (cam.isOnPreview) { try { cam.switchCamera() } catch (e: Exception) { Log.e("JSTV_STREAM", "flip failed: ${e.message}") }; try { currentFacing = cam.cameraFacing } catch (e: Exception) { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK } } else { currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; openGlView.postDelayed({ startCameraPreview() }, 100) } } catch (e: Exception) { Log.e("JSTV_STREAM", "flip failed: ${e.message}") } }
+    private fun startCameraPreview() { try { if (!hasPermissions()) { Log.e("JSTV_STREAM", "preview blocked: no permissions"); return }; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; cam.startPreview(currentFacing, 960, 540, 20, CameraHelper.getCameraOrientation(this)); Log.e("JSTV_STREAM", "preview started facing=$currentFacing") } catch (e: Exception) { Log.e("JSTV_STREAM", "preview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) } }
+    // ORIGINAL flip - was working before my change, restored exactly
+    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) { Log.e("JSTV_STREAM", "flip failed: ${e.message}") } }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
@@ -174,8 +168,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        // FIX: MultiCamera2 = 3 args only: (view, RTMP checkers, RTSP checkers)
-        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null)
+        // FIXED: Your version needs 5 args, NOT 3 - from your build log
+        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null, null, null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -358,7 +352,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function startCountdown(cb){let ov=document.getElementById('countdownOverlay');let num=document.getElementById('countdownNum');let vals=['3','2','1','0'];let i=0;ov.style.display='flex';num.innerText=vals[0];let t=setInterval(function(){i++;if(i<vals.length){num.innerText=vals[i]}else{clearInterval(t);ov.style.display='none';cb()}},1000)}
         function doStartLive(yt,fb){let dests=[];if(fb)dests.push('Facebook Studio');if(yt)dests.push('YouTube Studio');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();if(window.Android)Android.startLive(yt,fb)}
         function onRealLive(){isLive=true;enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';startLiveTimer()}
-        function onRealFailed(){isLive=false;isPaused=false;exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('fileLiveBtn').innerText='FILE'}
+        function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
         function endLive(){if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
@@ -366,9 +360,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function openQuick(){renderHistory();document.getElementById('quickPanel').style.display='block'}
         function openStudio(){updateOnScreenList();document.getElementById('studioPage').style.display='block'}
         let curWidgetTab='title',curWidgetStyle='big';const widgetStyles={title:[['big','Big Title'],['elegant','Elegant Title'],['sliding','A Sliding Title'],['movie','A MOVIE TITLE'],['vlog','VLOG'],['shaking','Shaking Titles'],['flowing','A Flowing Title']],saver:[['thanks','THANKS FOR WATCHING'],['back','BE RIGHT BACK'],['soon','COMING BACK SOON']],clock:[['clock','Clock'],['timer','Timer']],social:[['yt','JSTV Live Studio'],['fb','JSTV Live Studio']],caption:[['lower','Lower Third'],['highlight','Highlighted Caption']],sticker:[['subscribe','Subscribe!'],['omg','OMG!'],['sold','Sold Out']],location:[['live','Mombasa • LIVE'],['church','Jehovah Shalom TV']]};
-        function showWidgetTab(tab){curWidgetTab=tab;let g=document.getElementById('widgetGrid');g.innerHTML=widgetStyles[tab].map(s=>'<div onclick="pickWidget(\''+s[0]+'\',this)" style="background:#222;border:2px solid #333;border-radius:12px;padding:18px;text-align:center;font-weight:bold">'+escHtml(s[1])+'</div>').join('')}
+        function showWidgetTab(tab){curWidgetTab=tab;let g=document.getElementById('widgetGrid');g.innerHTML=widgetStyles[tab].map(s=>'<div onclick="pickWidget(\''+s[0]+'\',this)" style="background:#222;border:2px solid #333;border-radius:12px;padding:18px;text-align:center;font-weight:bold">'+s[1]+'</div>').join('')}
         function pickWidget(style,el){curWidgetStyle=style;document.querySelectorAll('#widgetGrid div').forEach(d=>d.style.borderColor='#333');if(el)el.style.borderColor='#FFD700'}
-        function addWidgetToScreen(){let t=document.getElementById('widgetText').value||'JSTV LIVE';let sub=document.getElementById('widgetSub').value||'Jehovah Shalom TV';let hide=document.getElementById('hideAfterMotion').checked;if(curWidgetTab==='saver'){let el=document.getElementById('ovSaver');el.style.display='flex';document.getElementById('ovSaverTitle').innerText=t;document.getElementById('ovSaverSub').innerText=sub;if(hide)setTimeout(()=>el.style.display='none',5000);alert('Screen Saver ON');return}if(curWidgetTab==='clock'){let el=document.getElementById('ovClock');el.style.display='block';try{clearInterval(window._jstvClock)}catch(e){}if(curWidgetStyle==='timer'){let s=58;window._jstvClock=setInterval(()=>{document.getElementById('ovClockInner').innerText='00:00:'+(s<10?'0'+s:s);s--;if(s<0)clearInterval(window._jstvClock)},1000)}else{window._jstvClock=setInterval(()=>{document.getElementById('ovClockInner').innerText=new Date().toLocaleTimeString()},1000)}alert('Clock ON');return}if(curWidgetTab==='location'){document.getElementById('ovLocationInner').innerText=sub+' • LIVE';document.getElementById('ovLocation').style.display='block';alert('Location ON');return}let el=document.getElementById('ovWidget');el.style.display='block';document.getElementById('ovWidgetInner').innerText=t;document.getElementById('ovWidgetSub').innerText=sub;let inner=document.getElementById('ovWidgetInner');inner.style.animation='none';if(curWidgetStyle==='elegant'){el.style.background='#fff';inner.style.color='#000'}else if(curWidgetStyle==='big'){inner.style.fontSize='38px'}else if(curWidgetStyle==='sliding'){inner.style.animation='slideIn 1s ease'}else if(curWidgetStyle==='shaking'){inner.style.animation='shake 0.5s infinite'}else if(curWidgetStyle==='flowing'){inner.style.animation='scrollX 3s linear infinite'}if(hide)setTimeout(()=>el.style.display='none',5000);alert('Widget Added')}
+        function addWidgetToScreen(){let t=document.getElementById('widgetText').value||'JSTV LIVE';let sub=document.getElementById('widgetSub').value||'Jehovah Shalom TV';let hide=document.getElementById('hideAfterMotion').checked;if(curWidgetTab==='saver'){let el=document.getElementById('ovSaver');el.style.display='flex';document.getElementById('ovSaverTitle').innerText=t;document.getElementById('ovSaverSub').innerText=sub;if(hide)setTimeout(()=>el.style.display='none',5000);alert('Screen Saver ON');return}if(curWidgetTab==='clock'){let el=document.getElementById('ovClock');el.style.display='block';if(curWidgetStyle==='timer'){let s=58;clearInterval(window._jstvTimer);clearInterval(window._jstvClock);window._jstvTimer=setInterval(()=>{document.getElementById('ovClockInner').innerText='00:00:'+(s<10?'0'+s:s);s--;if(s<0)clearInterval(window._jstvTimer)},1000)}else{clearInterval(window._jstvTimer);clearInterval(window._jstvClock);window._jstvClock=setInterval(()=>{document.getElementById('ovClockInner').innerText=new Date().toLocaleTimeString()},1000)}alert('Clock ON');return}if(curWidgetTab==='location'){document.getElementById('ovLocationInner').innerText=sub+' • LIVE';document.getElementById('ovLocation').style.display='block';alert('Location ON');return}let el=document.getElementById('ovWidget');el.style.display='block';document.getElementById('ovWidgetInner').innerText=t;document.getElementById('ovWidgetSub').innerText=sub;let inner=document.getElementById('ovWidgetInner');inner.style.animation='none';if(curWidgetStyle==='elegant'){el.style.background='#fff';inner.style.color='#000'}else if(curWidgetStyle==='big'){inner.style.fontSize='38px'}else if(curWidgetStyle==='sliding'){inner.style.animation='slideIn 1s ease'}else if(curWidgetStyle==='shaking'){inner.style.animation='shake 0.5s infinite'}else if(curWidgetStyle==='flowing'){inner.style.animation='scrollX 3s linear infinite'}if(hide)setTimeout(()=>el.style.display='none',5000);alert('Widget Added')}
         function openComments(){document.getElementById('commentsPage').style.display='block'}
         function closeComments(){document.getElementById('commentsPage').style.display='none'}
         try{restoreKeys();renderHistory();refreshPlatformUI();showWidgetTab('title');renderFileList()}catch(e){if(window.Android)Android.onJsError('init:'+e.message)}
@@ -399,7 +393,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube Studio in Chrome for real comments", Toast.LENGTH_LONG).show() } }
     }
-    // FIXED - BLACKSCREEN: stopPreview first, then ALWAYS prepareAudio + prepareVideo BEFORE startStream.
+    // FIXED: prepare BEFORE startStream. 5-arg prepareVideo for YOUR version.
     private fun startRealStream(ytKeyRaw: String, fbKeyRaw: String) {
         if (isLive || pendingLive) return
         val ytKey = cleanStreamKey(ytKeyRaw, false); val fbKey = cleanStreamKey(fbKeyRaw, true)
@@ -409,12 +403,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         pendingLive = true; Toast.makeText(this, "CONNECTING JSTV DIRECT...", Toast.LENGTH_SHORT).show()
         val cam = multiCamera ?: return
         try {
-            // Preview and encoder cannot share the camera session here - stop preview, prepare encoder, then stream.
             try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}
             if (!cam.prepareAudio()) { pendingLive = false; Toast.makeText(this, "Mic failed", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() }; return }
-            // FIX: 6 args, isHardwareRotation=false for OpenGlView
-            if (!cam.prepareVideo(960, 540, 20, 900 * 1024, false, streamRotation())) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() }; return }
-            // NO applyOverlaysToStream() - that filter made video black
+            if (!cam.prepareVideo(960, 540, 20, 900 * 1024, CameraHelper.getCameraOrientation(this))) { pendingLive = false; Toast.makeText(this, "Camera prepare failed", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() }; return }
             if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl)
             if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl)
         } catch(e: Exception) { pendingLive = false; Log.e("JSTV_STREAM", "multi failed: ${e.message}"); Toast.makeText(this, "Start failed: ${e.message}", Toast.LENGTH_LONG).show(); openGlView.post { startCameraPreview() } }
@@ -427,8 +418,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { Toast.makeText(this, "FACEBOOK CONNECTED - SENDING VIDEO...", Toast.LENGTH_SHORT).show(); webView.evaluateJavascript("document.getElementById('mainBtn').innerText='SENDING...';", null) } }
-    // FIX: old version never cleared pendingLive here, so UI stuck on CONNECTING on FB failure.
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Stream failed: $reason"); Toast.makeText(this, "FAILED: $reason - Check Key + Internet", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Stream failed: $reason"); Toast.makeText(this, "FAILED: $reason - Check Key + Internet", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); openGlView.post { startCameraPreview() } } }
     override fun onNewBitrate(bitrate: Long) { if (pendingLive && bitrate > 0) { pendingLive = false; runOnUiThread { isLive = true; Toast.makeText(this, "LIVE - JSTV DIRECT to Facebook + YouTube - ON AIR", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealLive();", null) } } }
     override fun onDisconnect() { runOnUiThread { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; Toast.makeText(this, "AUTH ERROR - Wrong Stream Key - Get fresh key from Studio", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) } }
