@@ -541,7 +541,7 @@ private fun createYtLivePrism(onReady: () -> Unit) {
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
     }
     private fun startRealStreamPrism() {
-        if (isLive || pendingLive) return
+        if (isLive) return
         // pendingLive was set in startPrismLive, keep it true until real onConnectionSuccess
         pendingLive = true
         val fbUrl = if (wantFb) fbPrismUrl else ""
