@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var isEncoderPrepared = false
     // ===== PRISM - EACH STREAMER LOGS IN WITH HIS OWN ACCOUNT - NO PAGE INFO IN APP =====
     private val FACEBOOK_APP_ID = "YOUR_FACEBOOK_APP_ID"
-    private val GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
+    private val GOOGLE_CLIENT_ID = "963989598148-qats67j2b7qae52rnbg8cttvct3i47cn.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://www.facebook.com/connect/login_success.html"
     private val GOOGLE_REDIRECT = "com.jsomi.jstv:/oauth2redirect"
     private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
