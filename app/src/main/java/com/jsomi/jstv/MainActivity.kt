@@ -190,9 +190,11 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
     dialogView.isFocusable = true
     dialogView.isFocusableInTouchMode = true
 
-    val dlg = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-    dlg.setContentView(dialogView)
-    dlg.setCancelable(true)
+    val dlg = AlertDialog.Builder(this)
+        .setView(dialogView)
+        .setTitle("Login - Pick YOUR Account")
+        .setNegativeButton("Cancel", null)
+        .create()
 
     dialogView.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean {
@@ -201,17 +203,18 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
         }
     }
 
-    dlg.show()
-    dlg.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-    dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-
-    dialogView.postDelayed({
-        dialogView.requestFocus()
-        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        imm.showSoftInput(dialogView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-    }, 500)
-
     dialogView.loadUrl(url)
+    dlg.show()
+
+    // --- THE FIX - MUST BE AFTER show() ---
+    dlg.window?.clearFlags(
+        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+    )
+    dlg.window?.setSoftInputMode(
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+    )
+    dialogView.requestFocus()
 }
     private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=$FB_REDIRECT&scope=pages_manage_posts,pages_read_engagement,publish_video,pages_show_list&response_type=token"
