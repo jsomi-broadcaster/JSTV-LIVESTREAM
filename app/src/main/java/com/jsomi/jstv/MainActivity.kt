@@ -53,9 +53,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
     // ===== PRISM - EACH STREAMER LOGS IN WITH HIS OWN ACCOUNT - NO PAGE INFO IN APP =====
-    private val FACEBOOK_APP_ID = "YOUR_FACEBOOK_APP_ID"
+    private val FACEBOOK_APP_ID = "2157504845009786"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
-    private val FB_REDIRECT = "https://www.facebook.com/connect/login_success.html"
+    private val FB_REDIRECT = "https://localhost"
     private val GOOGLE_REDIRECT = "https://localhost"
     private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
     private var fbPrismUrl = ""; private var ytPrismUrl = ""
