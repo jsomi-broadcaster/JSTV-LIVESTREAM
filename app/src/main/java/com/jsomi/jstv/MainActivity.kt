@@ -184,11 +184,14 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     // ===== PRISM DIRECT FUNCTIONS - SAME FORMULA AS PRISM =====
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
-        val dialogView = WebView(this); dialogView.settings.javaScriptEnabled = true
-        val dlg = AlertDialog.Builder(this).setView(dialogView).setTitle("Login - Pick YOUR Account").setNegativeButton("Cancel", null).create()
-        dialogView.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean { if (u.contains("access_token=")) { onToken(u.substringAfter("#", u)); dlg.dismiss(); return true }; return false } }
-        dialogView.loadUrl(url); dlg.show()
-    }
+    val dialogView = WebView(this); dialogView.settings.javaScriptEnabled = true
+    dialogView.isFocusableInTouchMode = true
+    val dlg = AlertDialog.Builder(this).setView(dialogView).setTitle("Login - Pick YOUR Account").setNegativeButton("Cancel", null).create()
+    dialogView.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean { if (u.contains("access_token=")) { onToken(u.substringAfter("#", u)); dlg.dismiss(); return true }; return false } }
+    dialogView.loadUrl(url); dlg.show()
+    dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    dialogView.requestFocus()
+}
     private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=$FB_REDIRECT&scope=pages_manage_posts,pages_read_engagement,publish_video,pages_show_list&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
