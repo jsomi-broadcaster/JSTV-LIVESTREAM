@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val FACEBOOK_APP_ID = "YOUR_FACEBOOK_APP_ID"
     private val GOOGLE_CLIENT_ID = "963989598148-qats67j2b7qae52rnbg8cttvct3i47cn.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://www.facebook.com/connect/login_success.html"
-    private val GOOGLE_REDIRECT = "com.jsomi.jstv:/oauth2redirect"
+    private val GOOGLE_REDIRECT = "com.googleusercontent.apps.963989598148-qats67j2b7qae52rnbg8cttvct3i47cn:/oauth2redirect"
     private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
     private var fbPrismUrl = ""; private var ytPrismUrl = ""
     private var wantFb = false; private var wantYt = false
