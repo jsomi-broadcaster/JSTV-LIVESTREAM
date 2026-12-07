@@ -217,7 +217,7 @@ private fun httpPost(urlStr: String, bodyStr: String, token: String, isForm: Boo
     dialogView.requestFocus()
 }
     private fun loginFacebookPrism() {
-        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=$FB_REDIRECT&scope=pages_manage_posts,pages_read_engagement,publish_video,pages_show_list&response_type=token"
+        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=$FB_REDIRECT&scope=public_profile,email&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
     private fun fetchFbPagesPrism(userToken: String) {
