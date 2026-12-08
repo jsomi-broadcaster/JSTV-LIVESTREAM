@@ -52,7 +52,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
-    // ===== PRISM - EACH STREAMER LOGS IN WITH HIS OWN ACCOUNT - NO PAGE INFO IN APP =====
     private val FACEBOOK_APP_ID = "2157504845009786"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://localhost"
@@ -109,7 +108,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate() } catch (e: Exception) {}
     }
     private fun applyOverlaysToStream(cam: MultiCamera2?) { return }
-    // ===== FB CHECKER - Stream 0 - MainActivity implements ConnectChecker, so this MUST be here =====
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; checkRealLive() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "FB failed: $reason"); if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
@@ -117,7 +115,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
     override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthSuccess() {}
-    // ===== REAL CHECKERS - NO FAKE - EACH CHANNEL SEPARATE =====
     private val secondChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {}
         override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; checkRealLive() } }
@@ -191,18 +188,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
-    // ===== PRISM DIRECT FUNCTIONS - SAME FORMULA AS PRISM =====
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
         dialogView.isFocusable = true
         dialogView.isFocusableInTouchMode = true
-        val dlg = AlertDialog.Builder(this)
-            .setView(dialogView)
-            .setTitle("Login - Pick YOUR Account")
-            .setNegativeButton("Cancel", null)
-            .create()
+        val dlg = AlertDialog.Builder(this).setView(dialogView).setTitle("Login - Pick YOUR Account").setNegativeButton("Cancel", null).create()
         dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url.toString()
@@ -224,13 +216,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         dialogView.loadUrl(url)
         dlg.show()
-        dlg.window?.clearFlags(
-            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-        )
-        dlg.window?.setSoftInputMode(
-            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-        )
+        dlg.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         dialogView.requestFocus()
     }
     private fun loginFacebookPrism() {
@@ -326,11 +313,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onConsoleMessage(msg: ConsoleMessage?): Boolean { Log.e("JSTV-JS", "${msg?.message()} - ${msg?.sourceId()}:${msg?.lineNumber()}"); return true }
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
-                webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true
-        webView.settings.mediaPlaybackRequiresUserGesture = false
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JsBridge(), "Android")
         multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null, null, null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
@@ -551,7 +533,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
         @JavascriptInterface fun setCoolMode(on: Boolean) { coolMode = on }
         @JavascriptInterface fun onPageChanged(page: String) { }
-        @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg); Toast.makeText(this@MainActivity, "JS Error: $msg", Toast.LENGTH_LONG).show() } }
+        @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg) } }
         @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
         @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
         @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
@@ -595,16 +577,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         wantFb = false; wantYt = false; fbPrismUrl = ""; ytPrismUrl = ""
         try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
         openGlView.post { startCameraPreview() }
-    }
-    private fun applyOverlaysToStream(cam: MultiCamera2?) { return }
-    private val secondChecker = object : ConnectChecker {
-        override fun onConnectionStarted(url: String) {}
-        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; checkRealLive() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YT failed: $reason"); if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
-        override fun onNewBitrate(bitrate: Long) { }
-        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } } }
-        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; webView.evaluateJavascript("onRealFailed();", null) } }
-        override fun onAuthSuccess() {}
     }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch(e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
