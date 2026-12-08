@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     // FIXED showOAuth - was only shouldOverrideUrlLoading, token in #fragment never captured
-    private fun showOAuth(url: String, onToken: (String) -> Unit) {
+        private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
@@ -214,14 +214,42 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
             return false
         }
+        // FIX for your screenshot - handle intent:// and fb://, do NOT let WebView load them
+        fun handleIntentUrl(view: WebView, u: String): Boolean {
+            if (u.startsWith("intent://")) {
+                // Facebook "Get Facebook for Android" link = intent://www_link?url=www.facebook.com...
+                // Convert it back to https:// and load it inside the same dialog
+                var fallback = ""
+                try {
+                    val decoded = java.net.URLDecoder.decode(u, "UTF-8")
+                    if (decoded.contains("browser_fallback_url=")) fallback = decoded.substringAfter("browser_fallback_url=").substringBefore(";").substringBefore("&")
+                    else if (decoded.contains("url=")) fallback = decoded.substringAfter("url=").substringBefore("&").substringBefore(";")
+                } catch (e: Exception) {}
+                if (fallback.isNotEmpty()) {
+                    if (!fallback.startsWith("http")) fallback = "https://$fallback"
+                    view.loadUrl(fallback)
+                }
+                // If no fallback, just stay on login page, do NOT show "Web page not available"
+                return true
+            }
+            if (u.startsWith("fb://") || u.startsWith("facebook://") || u.startsWith("fb-messenger://")) {
+                return true // block app-open links, stay in WebView login
+            }
+            if (u.startsWith("market://")) {
+                return true // block Play Store link "Get Facebook for Android"
+            }
+            return false
+        }
         dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url.toString()
+                if (handleIntentUrl(view, u)) return true
                 if (handleUrl(u)) return true
                 return false
             }
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean {
+                if (handleIntentUrl(v, u)) return true
                 if (handleUrl(u)) return true
                 return false
             }
