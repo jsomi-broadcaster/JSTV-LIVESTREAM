@@ -107,7 +107,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
             overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate() } catch (e: Exception) {}
     }
-    private fun applyOverlaysToStream(cam: MultiCamera2?) { return }
+    // EDIT 1 - was { return } empty
+    private fun applyOverlaysToStream(cam: MultiCamera2?) {
+        try { if (cam == null) return; refreshOverlayView() } catch (e: Exception) {}
+    }
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; checkRealLive() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "FB failed: $reason"); if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
@@ -120,8 +123,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; checkRealLive() } }
         override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YT failed: $reason"); if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
         override fun onNewBitrate(bitrate: Long) { }
-        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } } }
-        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; webView.evaluateJavascript("onRealFailed();", null) } }
+        // EDIT 2 - added if (::webView.isInitialized) guard
+        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
+        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
         override fun onAuthSuccess() {}
     }
     private fun checkRealLive() {
@@ -564,6 +568,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (!cam.prepareAudio()) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
             if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
             isEncoderPrepared = true
+            // EDIT 3 - overlay was never applied before stream
+            refreshOverlayView(); applyOverlaysToStream(cam)
             cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this))
             if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl)
             if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl)
