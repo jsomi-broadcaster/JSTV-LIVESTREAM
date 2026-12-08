@@ -193,8 +193,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     // FIXED showOAuth - was only shouldOverrideUrlLoading, token in #fragment never captured
-        private fun showOAuth(url: String, onToken: (String) -> Unit) {
+            private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
+        // FIX - WebView was 0 height inside AlertDialog, so blank white
+        dialogView.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1200)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
         dialogView.settings.databaseEnabled = true
