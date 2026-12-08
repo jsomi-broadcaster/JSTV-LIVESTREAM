@@ -268,8 +268,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         dialogView.requestFocus()
     }
-    private fun loginFacebookPrism() {
-        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=$FB_REDIRECT&scope=public_profile,email,pages_show_list,pages_read_engagement,pages_manage_posts,publish_video&response_type=token"
+        private fun loginFacebookPrism() {
+        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https://localhost/&display=popup&scope=public_profile,email,pages_show_list,pages_read_engagement,pages_manage_posts,publish_video&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
     private fun fetchFbPagesPrism(userToken: String) {
