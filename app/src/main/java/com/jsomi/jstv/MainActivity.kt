@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
-    private val FACEBOOK_APP_ID = "2157504845009786"
+        private val FACEBOOK_APP_ID = "2157504845009786"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://localhost"
     private val GOOGLE_REDIRECT = "https://localhost"
@@ -192,30 +192,46 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
+    // FIXED showOAuth - was only shouldOverrideUrlLoading, token in #fragment never captured
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
+        dialogView.settings.databaseEnabled = true
+        dialogView.settings.javaScriptCanOpenWindowsAutomatically = true
+        dialogView.settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        try { android.webkit.CookieManager.getInstance().setAcceptCookie(true); android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(dialogView, true) } catch (e: Exception) {}
         dialogView.isFocusable = true
         dialogView.isFocusableInTouchMode = true
         val dlg = AlertDialog.Builder(this).setView(dialogView).setTitle("Login - Pick YOUR Account").setNegativeButton("Cancel", null).create()
+        var tokenHandled = false
+        fun handleUrl(u: String): Boolean {
+            if (tokenHandled) return true
+            if (u.startsWith("https://localhost") || u.contains("access_token=")) {
+                val all = if (u.contains("#")) u.substringAfter("#", "") else u.substringAfter("?", "")
+                if (all.contains("access_token=")) { tokenHandled = true; onToken(all); dlg.dismiss(); return true }
+                if (all.contains("error=")) { tokenHandled = true; Toast.makeText(this@MainActivity, "Login cancelled: $all", Toast.LENGTH_LONG).show(); dlg.dismiss(); return true }
+            }
+            return false
+        }
         dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url.toString()
-                if (u.startsWith("https://localhost")) {
-                    val frag = request.url.fragment ?: ""
-                    val query = request.url.query ?: ""
-                    val all = if (frag.isNotEmpty()) frag else query
-                    if (all.contains("access_token=")) { onToken(all); dlg.dismiss(); return true }
-                    if (all.contains("error=")) { Toast.makeText(this@MainActivity, "Login cancelled: $all", Toast.LENGTH_LONG).show(); dlg.dismiss(); return true }
-                }
-                if (u.contains("access_token=")) { onToken(u.substringAfter("#", u)); dlg.dismiss(); return true }
+                if (handleUrl(u)) return true
                 return false
             }
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean {
-                if (u.contains("access_token=")) { onToken(u.substringAfter("#", u)); dlg.dismiss(); return true }
+                if (handleUrl(u)) return true
                 return false
+            }
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                handleUrl(url)
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                handleUrl(url)
             }
         }
         dialogView.loadUrl(url)
