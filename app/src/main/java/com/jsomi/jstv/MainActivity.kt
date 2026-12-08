@@ -193,82 +193,60 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     // FIXED showOAuth - was only shouldOverrideUrlLoading, token in #fragment never captured
-            private fun showOAuth(url: String, onToken: (String) -> Unit) {
+                private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
-        // FIX - WebView was 0 height inside AlertDialog, so blank white
-        dialogView.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1200)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
         dialogView.settings.databaseEnabled = true
         dialogView.settings.javaScriptCanOpenWindowsAutomatically = true
+        dialogView.settings.loadWithOverviewMode = true
+        dialogView.settings.useWideViewPort = true
         dialogView.settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         try { android.webkit.CookieManager.getInstance().setAcceptCookie(true); android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(dialogView, true) } catch (e: Exception) {}
         dialogView.isFocusable = true
         dialogView.isFocusableInTouchMode = true
-        val dlg = AlertDialog.Builder(this).setView(dialogView).setTitle("Login - Pick YOUR Account").setNegativeButton("Cancel", null).create()
+
+        // FULL SCREEN DIALOG - NOT AlertDialog. AlertDialog cuts Facebook off.
+        val dlg = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
+        val container = android.widget.LinearLayout(this)
+        container.orientation = android.widget.LinearLayout.VERTICAL
+        container.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+
+        val title = android.widget.TextView(this)
+        title.text = "Login - Pick YOUR Account"
+        title.setTextSize(18f)
+        title.setPadding(40, 40, 40, 20)
+        container.addView(title)
+
+        val params = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        container.addView(dialogView, params)
+
+        val cancel = android.widget.Button(this)
+        cancel.text = "CANCEL"
+        cancel.setOnClickListener { dlg.dismiss() }
+        container.addView(cancel)
+
+        dlg.setContentView(container)
         var tokenHandled = false
         fun handleUrl(u: String): Boolean {
             if (tokenHandled) return true
             if (u.startsWith("https://localhost") || u.contains("access_token=")) {
-                val all = if (u.contains("#")) u.substringAfter("#", "") else u.substringAfter("?", "")
-                if (all.contains("access_token=")) { tokenHandled = true; onToken(all); dlg.dismiss(); return true }
-                if (all.contains("error=")) { tokenHandled = true; Toast.makeText(this@MainActivity, "Login cancelled: $all", Toast.LENGTH_LONG).show(); dlg.dismiss(); return true }
-            }
-            return false
-        }
-        // FIX for your screenshot - handle intent:// and fb://, do NOT let WebView load them
-        fun handleIntentUrl(view: WebView, u: String): Boolean {
-            if (u.startsWith("intent://")) {
-                // Facebook "Get Facebook for Android" link = intent://www_link?url=www.facebook.com...
-                // Convert it back to https:// and load it inside the same dialog
-                var fallback = ""
-                try {
-                    val decoded = java.net.URLDecoder.decode(u, "UTF-8")
-                    if (decoded.contains("browser_fallback_url=")) fallback = decoded.substringAfter("browser_fallback_url=").substringBefore(";").substringBefore("&")
-                    else if (decoded.contains("url=")) fallback = decoded.substringAfter("url=").substringBefore("&").substringBefore(";")
-                } catch (e: Exception) {}
-                if (fallback.isNotEmpty()) {
-                    if (!fallback.startsWith("http")) fallback = "https://$fallback"
-                    view.loadUrl(fallback)
-                }
-                // If no fallback, just stay on login page, do NOT show "Web page not available"
+                tokenHandled = true
+                try { dlg.dismiss() } catch (e: Exception) {}
+                onToken(u.substringAfter("#", u))
                 return true
-            }
-            if (u.startsWith("fb://") || u.startsWith("facebook://") || u.startsWith("fb-messenger://")) {
-                return true // block app-open links, stay in WebView login
-            }
-            if (u.startsWith("market://")) {
-                return true // block Play Store link "Get Facebook for Android"
             }
             return false
         }
         dialogView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val u = request.url.toString()
-                if (handleIntentUrl(view, u)) return true
-                if (handleUrl(u)) return true
-                return false
-            }
-            @Deprecated("Deprecated in Java")
-            override fun shouldOverrideUrlLoading(v: WebView, u: String): Boolean {
-                if (handleIntentUrl(v, u)) return true
-                if (handleUrl(u)) return true
-                return false
-            }
-            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                super.doUpdateVisitedHistory(view, url, isReload)
-                handleUrl(url)
-            }
-            override fun onPageFinished(view: WebView, url: String) {
-                super.onPageFinished(view, url)
-                handleUrl(url)
-            }
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
+            @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
+            override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
+            override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
         }
+        dialogView.webChromeClient = WebChromeClient()
         dialogView.loadUrl(url)
         dlg.show()
-        dlg.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        dialogView.requestFocus()
     }
         private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https://localhost/&display=popup&scope=public_profile,email,pages_show_list,pages_read_engagement,pages_manage_posts,publish_video&response_type=token"
