@@ -268,10 +268,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-    private fun createFbLivePrism(onReady: () -> Unit) {
+        private fun createFbLivePrism(onReady: () -> Unit) {
         val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
         httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
-            val url = try { JSONObject(body).optString("stream_url") } catch (e: Exception) { "" }
+            val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
+            val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
+            Log.e("JSTV_STREAM", "FB live_videos: $body")
+            Log.e("JSTV_STREAM", "FB url picked: $url")
             if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
             fbPrismUrl = url; onReady()
         }
@@ -313,7 +316,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         btnYt.setOnClickListener { logoutYouTube() }
         parent.addView(btnYt)
     }
-    private fun createYtLivePrism(onReady: () -> Unit) {
+        private fun createYtLivePrism(onReady: () -> Unit) {
         val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
         val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
         httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
@@ -323,7 +326,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
                 val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
                 if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
-                ytPrismUrl = "${ing.optString("ingestionAddress")}/${ing.optString("streamName")}"
+                val ingAddr = ing.optString("ingestionAddress")
+                val streamName = ing.optString("streamName")
+                if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
+                ytPrismUrl = "$ingAddr/$streamName"
+                Log.e("JSTV_STREAM", "YT url picked: $ytPrismUrl")
                 httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
             }
         }
@@ -613,7 +620,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
     }
-    private fun startRealStreamPrism() {
+        private fun startRealStreamPrism() {
         if (isLive) return
         pendingLive = true
         val fbUrl = if (wantFb) fbPrismUrl else ""
@@ -622,20 +629,21 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         Toast.makeText(this, "CONNECTING DIRECT...", Toast.LENGTH_SHORT).show()
         val cam = multiCamera ?: run { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
         try {
-            try { cam.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
-            try { cam.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}
-            try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}
+            try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
+            try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+            try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
             isEncoderPrepared = false
             if (!cam.prepareAudio()) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
             if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
             isEncoderPrepared = true
-            // EDIT 3 - overlay was never applied before stream
-            refreshOverlayView(); applyOverlaysToStream(cam)
-            cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this))
-            if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl)
-            if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl)
+            if (!cam.isOnPreview) { cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) }
+            openGlView.postDelayed({
+                try { refreshOverlayView(); applyOverlaysToStream(cam) } catch (_: Exception) {}
+                try { if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}"); runOnUiThread { Toast.makeText(this, "FB start failed: ${e.message}", Toast.LENGTH_LONG).show() } }
+                try { if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}"); runOnUiThread { Toast.makeText(this, "YT start failed: ${e.message}", Toast.LENGTH_LONG).show() } }
+            }, 800)
             openGlView.postDelayed({ if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }, 20000)
-        } catch(e: Exception) { pendingLive = false; Toast.makeText(this, "Start failed: ${e.message}", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) }
+        } catch (e: Exception) { pendingLive = false; Toast.makeText(this, "Start failed: ${e.message}", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) }
     }
     private fun stopRealStream() {
         try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
