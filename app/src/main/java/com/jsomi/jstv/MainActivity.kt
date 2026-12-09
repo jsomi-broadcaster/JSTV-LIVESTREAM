@@ -1,5 +1,3 @@
-PART 1 / 3 - MainActivity.kt - FIXED
-
 package com.jsomi.jstv
 import android.Manifest
 import android.content.ClipboardManager
@@ -54,9 +52,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
-    private val FACEBOOK_APP_ID = "1144892621848858"
+    private val FACEBOOK_APP_ID = "1482696507382142"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
-    private val FB_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
+    private val FB_REDIRECT = "https://localhost"
     private val GOOGLE_REDIRECT = "https://localhost"
     private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
     private var fbPrismUrl = ""; private var ytPrismUrl = ""
@@ -232,7 +230,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         var tokenHandled = false
         fun handleUrl(u: String): Boolean {
             if (tokenHandled) return true
-            if (u.startsWith("https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html") || u.contains("access_token=")) {
+            if (u.startsWith("https://localhost") || u.contains("access_token=")) {
                 tokenHandled = true
                 try { dlg.dismiss() } catch (e: Exception) {}
                 onToken(u.substringAfter("#", u))
@@ -251,7 +249,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dlg.show()
     }
         private fun loginFacebookPrism() {
-        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=public_profile,email&response_type=token"
+        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https://localhost/&display=popup&scope=public_profile,email&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
     private fun fetchFbPagesPrism(userToken: String) {
@@ -308,8 +306,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         pendingLive = true; Toast.makeText(this, "Getting DIRECT stream URL - Prism style...", Toast.LENGTH_SHORT).show()
         if (wantFb) { createFbLivePrism { if (wantYt) createYtLivePrism { startRealStreamPrism() } else startRealStreamPrism() } } else if (wantYt) { createYtLivePrism { startRealStreamPrism() } }
     }
-    PART 2 / 3 - MainActivity.kt - FIXED (duplicate removed, no Facebook change in this part)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
@@ -554,8 +550,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL("https://jstv.local", html, "text/html", "UTF-8", null)
     }
-    PART 3 / 3 - MainActivity.kt - FIXED (no Facebook change in this part)
-
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch(e: Exception) {} }
     override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
