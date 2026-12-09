@@ -249,68 +249,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dlg.show()
     }
         private fun loginFacebookPrism() {
-                // FULL SCREEN DIALOG - NOT AlertDialog. AlertDialog cuts Facebook off.
-        val dlg = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
-        val container = android.widget.LinearLayout(this)
-        container.orientation = android.widget.LinearLayout.VERTICAL
-        container.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-
-        val title = android.widget.TextView(this)
-        title.text = "Login - Pick YOUR Account"
-        title.setTextSize(18f)
-        title.setPadding(40, 40, 40, 20)
-        container.addView(title)
-
-        val params = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        container.addView(dialogView, params)
-
-        val cancel = android.widget.Button(this)
-        cancel.text = "CANCEL"
-        cancel.setOnClickListener { dlg.dismiss() }
-        container.addView(cancel)
-
-        dlg.setContentView(container)
-        var tokenHandled = false
-        fun handleUrl(u: String): Boolean {
-            if (tokenHandled) return true
-            if (u.startsWith("https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html") || u.contains("access_token=")) {
-                tokenHandled = true
-                try { dlg.dismiss() } catch (e: Exception) {}
-                onToken(u.substringAfter("#", u))
-                return true
-            }
-            return false
-        }
-        dialogView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
-            @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
-            override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
-            override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
-        }
-        dialogView.webChromeClient = WebChromeClient()
-        dialogView.loadUrl(url)
-        dlg.show()
-    }
-        private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=pages_show_list,pages_read_engagement,pages_manage_posts&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
-        // --- LOGOUT FACEBOOK - FIXED: No SDK, only WebView ---
-        fun logoutFacebook() {
-            fbUserToken = ""
-            fbPageId = ""
-            fbPageToken = ""
-            prefs().edit()
-                .remove("fb_user_token")
-                .remove("fb_page_id")
-                .remove("fb_page_token")
-                .remove("fb_page_name")
-                .apply()
-            android.webkit.CookieManager.getInstance().removeAllCookies(null)
-            android.webkit.CookieManager.getInstance().flush()
-            webView.evaluateJavascript("onPrismFbRemoved();", null)
-            Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
-        }
     private fun fetchFbPagesPrism(userToken: String) {
         httpGet("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50", "") { body ->
             try {
@@ -335,6 +276,43 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             fbPrismUrl = url; onReady()
         }
     }
+        // --- LOGOUT - ONLY THIS, NO DUPLICATE ---
+    fun logoutFacebook() {
+        fbUserToken = ""
+        fbPageId = ""
+        fbPageToken = ""
+        prefs().edit()
+            .remove("fb_user_token")
+            .remove("fb_page_id")
+            .remove("fb_page_token")
+            .remove("fb_page_name")
+            .apply()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+        webView.evaluateJavascript("onPrismFbRemoved();", null)
+        Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
+    }
+
+    fun logoutYouTube() {
+        ytAccessToken = ""
+        prefs().edit().remove("yt_token").apply()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+        webView.evaluateJavascript("onPrismYtRemoved();", null)
+        Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
+    }
+
+    fun addLogoutButtons(parent: android.widget.LinearLayout) {
+        val btnFb = android.widget.Button(this)
+        btnFb.text = "Logout Facebook / Switch Account"
+        btnFb.setOnClickListener { logoutFacebook() }
+        parent.addView(btnFb)
+
+        val btnYt = android.widget.Button(this)
+        btnYt.text = "Logout YouTube / Switch Account"
+        btnYt.setOnClickListener { logoutYouTube() }
+        parent.addView(btnYt)
+    }
     private fun createYtLivePrism(onReady: () -> Unit) {
         val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
         val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
@@ -354,28 +332,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onPrismYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
-    }
-    // --- LOGOUT YOUTUBE - FIXED: No GoogleSignIn SDK, only WebView ---
-    fun logoutYouTube() {
-        ytAccessToken = ""
-        prefs().edit().remove("yt_token").apply()
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        android.webkit.CookieManager.getInstance().flush()
-        webView.evaluateJavascript("onPrismYtRemoved();", null)
-        Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
-    }
-    // --- LOGOUT BUTTONS - INCLUDED - PASTE THIS TOO ---
-    // Call this once where you build your UI, e.g. in onCreate after setContentView, pass your LinearLayout that holds ADD buttons
-    fun addLogoutButtons(parent: android.widget.LinearLayout) {
-        val btnFb = android.widget.Button(this)
-        btnFb.text = "Logout Facebook / Switch Account"
-        btnFb.setOnClickListener { logoutFacebook() }
-        parent.addView(btnFb)
-
-        val btnYt = android.widget.Button(this)
-        btnYt.text = "Logout YouTube / Switch Account"
-        btnYt.setOnClickListener { logoutYouTube() }
-        parent.addView(btnYt)
     }
     private fun startPrismLive(wantFbP: Boolean, wantYtP: Boolean) {
         wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""
