@@ -620,30 +620,63 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
     }
-        private fun startRealStreamPrism() {
-        if (isLive) return
+        private var streamTimeoutRunnable: Runnable? = null
+
+    private fun startRealStreamPrism() {
+        if (isLive || pendingLive) return
         pendingLive = true
+
         val fbUrl = if (wantFb) fbPrismUrl else ""
         val ytUrl = if (wantYt) ytPrismUrl else ""
-        if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null); return }
-        Toast.makeText(this, "CONNECTING DIRECT...", Toast.LENGTH_SHORT).show()
-        val cam = multiCamera ?: run { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
-        try {
-            try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
-            try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
-            try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
-            isEncoderPrepared = false
-            if (!cam.prepareAudio()) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
-            if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return }
-            isEncoderPrepared = true
-            if (!cam.isOnPreview) { cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) }
-            openGlView.postDelayed({
-                try { refreshOverlayView(); applyOverlaysToStream(cam) } catch (_: Exception) {}
-                try { if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}"); runOnUiThread { Toast.makeText(this, "FB start failed: ${e.message}", Toast.LENGTH_LONG).show() } }
-                try { if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}"); runOnUiThread { Toast.makeText(this, "YT start failed: ${e.message}", Toast.LENGTH_LONG).show() } }
-            }, 800)
-            openGlView.postDelayed({ if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) } }, 20000)
-        } catch (e: Exception) { pendingLive = false; Toast.makeText(this, "Start failed: ${e.message}", Toast.LENGTH_LONG).show(); webView.evaluateJavascript("onRealFailed();", null) }
+
+        if (fbUrl.isBlank() && ytUrl.isBlank()) {
+            pendingLive = false
+            Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show()
+            webView.evaluateJavascript("onRealFailed();", null)
+            return
+        }
+
+        val cam = multiCamera ?: run {
+            pendingLive = false
+            webView.evaluateJavascript("onRealFailed();", null)
+            return
+        }
+
+        // V3 correct: 6-arg prepare, false = OpenGlView, from Pedro docs
+        // Do NOT stopPreview here - preview stays intact, stopStream already released encoders
+        if (!cam.prepareAudio() || !cam.prepareVideo(
+                960, 540, 30, 1200 * 1024, false,
+                CameraHelper.getCameraOrientation(this)
+            )
+        ) {
+            pendingLive = false
+            Toast.makeText(this, "Encoder init failed - restart app", Toast.LENGTH_LONG).show()
+            webView.evaluateJavascript("onRealFailed();", null)
+            return
+        }
+
+        // V1 correct: if preview died (background / rotation), restart it. If already on, Pedro ignores it.
+        if (!cam.isOnPreview) {
+            try { cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (_: Exception) {}
+        }
+
+        // V1 + V3 correct: separate try for each - FB fail must not block YT
+        try { if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") }
+        try { if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") }
+
+        // V3 correct: cancel old timeout, BUT fixed cleanup - bare stopStream() does nothing in MultiCamera2
+        streamTimeoutRunnable?.let { openGlView.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (pendingLive && !fbConnected && !ytConnected) {
+                pendingLive = false
+                // FIXED: must use type + index, else nothing executes
+                try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
+                try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+                webView.evaluateJavascript("onRealFailed();", null)
+            }
+        }
+        streamTimeoutRunnable = runnable
+        openGlView.postDelayed(runnable, 20000)
     }
     private fun stopRealStream() {
         try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
