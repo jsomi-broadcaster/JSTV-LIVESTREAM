@@ -249,23 +249,68 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dlg.show()
     }
         private fun loginFacebookPrism() {
+                // FULL SCREEN DIALOG - NOT AlertDialog. AlertDialog cuts Facebook off.
+        val dlg = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
+        val container = android.widget.LinearLayout(this)
+        container.orientation = android.widget.LinearLayout.VERTICAL
+        container.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+
+        val title = android.widget.TextView(this)
+        title.text = "Login - Pick YOUR Account"
+        title.setTextSize(18f)
+        title.setPadding(40, 40, 40, 20)
+        container.addView(title)
+
+        val params = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        container.addView(dialogView, params)
+
+        val cancel = android.widget.Button(this)
+        cancel.text = "CANCEL"
+        cancel.setOnClickListener { dlg.dismiss() }
+        container.addView(cancel)
+
+        dlg.setContentView(container)
+        var tokenHandled = false
+        fun handleUrl(u: String): Boolean {
+            if (tokenHandled) return true
+            if (u.startsWith("https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html") || u.contains("access_token=")) {
+                tokenHandled = true
+                try { dlg.dismiss() } catch (e: Exception) {}
+                onToken(u.substringAfter("#", u))
+                return true
+            }
+            return false
+        }
+        dialogView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
+            @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
+            override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
+            override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
+        }
+        dialogView.webChromeClient = WebChromeClient()
+        dialogView.loadUrl(url)
+        dlg.show()
+    }
+        private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=pages_show_list,pages_read_engagement,pages_manage_posts&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
+        // --- LOGOUT FACEBOOK - FIXED: No SDK, only WebView ---
         fun logoutFacebook() {
-    // Clear saved token
-    getSharedPreferences("jstv", MODE_PRIVATE).edit().clear().apply()
-    
-    // Clear WebView cookies - so next login asks for new account
-    android.webkit.CookieManager.getInstance().removeAllCookies(null)
-    android.webkit.CookieManager.getInstance().flush()
-    
-    // Clear Facebook token
-    com.facebook.AccessToken.setCurrentAccessToken(null)
-    com.facebook.login.LoginManager.getInstance().logOut()
-    
-    Toast.makeText(this, "Logged out - login with another account", Toast.LENGTH_SHORT).show()
-}
+            fbUserToken = ""
+            fbPageId = ""
+            fbPageToken = ""
+            prefs().edit()
+                .remove("fb_user_token")
+                .remove("fb_page_id")
+                .remove("fb_page_token")
+                .remove("fb_page_name")
+                .apply()
+            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+            android.webkit.CookieManager.getInstance().flush()
+            webView.evaluateJavascript("onPrismFbRemoved();", null)
+            Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
+        }
     private fun fetchFbPagesPrism(userToken: String) {
         httpGet("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50", "") { body ->
             try {
@@ -310,36 +355,28 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onPrismYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-    // --- YOUTUBE LOGOUT - PASTE THIS IN MainActivity.kt ---
-
-// 1. Put this function inside MainActivity class, near your other YouTube functions:
-fun logoutYouTube() {
-    getSharedPreferences("jstv", MODE_PRIVATE).edit()
-        .remove("youtube_token")
-        .remove("youtube_channel")
-        .apply()
-
-    android.webkit.CookieManager.getInstance().removeAllCookies(null)
-    android.webkit.CookieManager.getInstance().flush()
-
-    val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
-        com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
-    ).requestEmail().build()
-
-    val googleClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, gso)
-    googleClient.signOut().addOnCompleteListener {
-        googleClient.revokeAccess()
-        Toast.makeText(this, "YouTube logged out", Toast.LENGTH_SHORT).show()
+    // --- LOGOUT YOUTUBE - FIXED: No GoogleSignIn SDK, only WebView ---
+    fun logoutYouTube() {
+        ytAccessToken = ""
+        prefs().edit().remove("yt_token").apply()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+        webView.evaluateJavascript("onPrismYtRemoved();", null)
+        Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
     }
-}
+    // --- LOGOUT BUTTONS - INCLUDED - PASTE THIS TOO ---
+    // Call this once where you build your UI, e.g. in onCreate after setContentView, pass your LinearLayout that holds ADD buttons
+    fun addLogoutButtons(parent: android.widget.LinearLayout) {
+        val btnFb = android.widget.Button(this)
+        btnFb.text = "Logout Facebook / Switch Account"
+        btnFb.setOnClickListener { logoutFacebook() }
+        parent.addView(btnFb)
 
-// 2. Put this button in your UI, under ADD YOUTUBE button:
-Button(
-    onClick = { logoutYouTube() },
-    modifier = Modifier.fillMaxWidth()
-) {
-    Text("Logout YouTube / Switch Account")
-}
+        val btnYt = android.widget.Button(this)
+        btnYt.text = "Logout YouTube / Switch Account"
+        btnYt.setOnClickListener { logoutYouTube() }
+        parent.addView(btnYt)
+    }
     private fun startPrismLive(wantFbP: Boolean, wantYtP: Boolean) {
         wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""
         if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
