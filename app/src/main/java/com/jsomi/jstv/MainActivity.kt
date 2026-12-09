@@ -52,9 +52,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
     private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
-    private val FACEBOOK_APP_ID = "1482696507382142"
+    private val FACEBOOK_APP_ID = "1144892621848858"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
-    private val FB_REDIRECT = "https://localhost"
+    private val FB_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
     private val GOOGLE_REDIRECT = "https://localhost"
     private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
     private var fbPrismUrl = ""; private var ytPrismUrl = ""
@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         var tokenHandled = false
         fun handleUrl(u: String): Boolean {
             if (tokenHandled) return true
-            if (u.startsWith("https://localhost") || u.contains("access_token=")) {
+            if (u.startsWith("https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html") || u.contains("access_token=")) {
                 tokenHandled = true
                 try { dlg.dismiss() } catch (e: Exception) {}
                 onToken(u.substringAfter("#", u))
@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dlg.show()
     }
         private fun loginFacebookPrism() {
-        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https://localhost/&display=popup&scope=public_profile,email&response_type=token"
+        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=public_profile,email&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
     private fun fetchFbPagesPrism(userToken: String) {
