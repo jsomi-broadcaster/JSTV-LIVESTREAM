@@ -252,6 +252,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=pages_show_list,pages_read_engagement,pages_manage_posts&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
+        fun logoutFacebook() {
+    // Clear saved token
+    getSharedPreferences("jstv", MODE_PRIVATE).edit().clear().apply()
+    
+    // Clear WebView cookies - so next login asks for new account
+    android.webkit.CookieManager.getInstance().removeAllCookies(null)
+    android.webkit.CookieManager.getInstance().flush()
+    
+    // Clear Facebook token
+    com.facebook.AccessToken.setCurrentAccessToken(null)
+    com.facebook.login.LoginManager.getInstance().logOut()
+    
+    Toast.makeText(this, "Logged out - login with another account", Toast.LENGTH_SHORT).show()
+}
     private fun fetchFbPagesPrism(userToken: String) {
         httpGet("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50", "") { body ->
             try {
@@ -296,6 +310,36 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onPrismYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
+    // --- YOUTUBE LOGOUT - PASTE THIS IN MainActivity.kt ---
+
+// 1. Put this function inside MainActivity class, near your other YouTube functions:
+fun logoutYouTube() {
+    getSharedPreferences("jstv", MODE_PRIVATE).edit()
+        .remove("youtube_token")
+        .remove("youtube_channel")
+        .apply()
+
+    android.webkit.CookieManager.getInstance().removeAllCookies(null)
+    android.webkit.CookieManager.getInstance().flush()
+
+    val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+        com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
+    ).requestEmail().build()
+
+    val googleClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, gso)
+    googleClient.signOut().addOnCompleteListener {
+        googleClient.revokeAccess()
+        Toast.makeText(this, "YouTube logged out", Toast.LENGTH_SHORT).show()
+    }
+}
+
+// 2. Put this button in your UI, under ADD YOUTUBE button:
+Button(
+    onClick = { logoutYouTube() },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Logout YouTube / Switch Account")
+}
     private fun startPrismLive(wantFbP: Boolean, wantYtP: Boolean) {
         wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""
         if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
