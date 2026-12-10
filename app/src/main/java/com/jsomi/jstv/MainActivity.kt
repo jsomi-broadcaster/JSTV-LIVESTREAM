@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -35,31 +37,55 @@ import android.app.AlertDialog
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var multiCamera: MultiCamera2? = null
-    private var isLive = false; private var pendingLive = false
+    private var isLive = false
+    private var pendingLive = false
+    private var countdownRunning = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private var jstvUserId = ""; private var jstvUserEmail = ""; private var jstvUserName = ""
+    private var jstvUserId = ""
+    private var jstvUserEmail = ""
+    private var jstvUserName = ""
     private val firebaseAuth: FirebaseAuth? by lazy { try { FirebaseAuth.getInstance() } catch (e: Exception) { null } }
-    private lateinit var studioWebView: WebView; private lateinit var studioContainer: FrameLayout
-    private lateinit var studioKeyInput: EditText; private var studioPendingPlatform = ""
-    private var coolMode = true
-    private var streamLogo = "JSTV"; private var streamTitle = "Mtume Kevin Liyayi"; private var streamSubtitle = "Jehovah Shalom TV"
-    private var streamHeading = "SUNDAY SERVICE LIVE"; private var streamScroll = "Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live"
-    private var showLogoOnStream = false; private var showTitleOnStream = false; private var showHeadingOnStream = false; private var showScrollOnStream = false
-    private var overlayView: LinearLayout? = null; private var overlayLogoTv: TextView? = null; private var overlayTitleTv: TextView? = null; private var overlayHeadingTv: TextView? = null; private var overlayScrollTv: TextView? = null
+    private lateinit var studioWebView: WebView
+    private lateinit var studioContainer: FrameLayout
+    private lateinit var studioKeyInput: EditText
+    private var studioPendingPlatform = ""
+    private var streamLogo = "JSTV"
+    private var streamTitle = "Mtume Kevin Liyayi"
+    private var streamSubtitle = "Jehovah Shalom TV"
+    private var streamHeading = "SUNDAY SERVICE LIVE"
+    private var streamScroll = "Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live"
+    private var showLogoOnStream = false
+    private var showTitleOnStream = false
+    private var showHeadingOnStream = false
+    private var showScrollOnStream = false
+    private var overlayView: LinearLayout? = null
+    private var overlayLogoTv: TextView? = null
+    private var overlayTitleTv: TextView? = null
+    private var overlayHeadingTv: TextView? = null
+    private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
-    private val GOOGLE_REDIRECT = "https://localhost"
-    private var fbPageId = ""; private var fbPageToken = ""; private var fbUserToken = ""; private var ytAccessToken = ""
-    private var fbPrismUrl = ""; private var ytPrismUrl = ""
-    private var wantFb = false; private var wantYt = false
-    private var fbConnected = false; private var ytConnected = false
+    private val GOOGLE_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
+    private var fbPageId = ""
+    private var fbPageToken = ""
+    private var fbUserToken = ""
+    private var ytAccessToken = ""
+    private var fbPrismUrl = ""
+    private var ytPrismUrl = ""
+    private var wantFb = false
+    private var wantYt = false
+    private var fbConnected = false
+    private var ytConnected = false
+
     private fun httpGet(urlStr: String, token: String, onDone: (String) -> Unit) {
         Thread {
             try {
@@ -68,8 +94,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
                 val code = c.responseCode
                 val body = try { if (code in 200..299) c.inputStream.bufferedReader().readText() else c.errorStream?.bufferedReader()?.readText() ?: "" } catch (e: Exception) { "" }
-                c.disconnect()
-                runOnUiThread { onDone(body) }
+                c.disconnect(); runOnUiThread { onDone(body) }
             } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "Network failed: ${e.message}", Toast.LENGTH_LONG).show(); if (pendingLive) { pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
         }.start()
     }
@@ -105,49 +130,56 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             overlayTitleTv?.visibility = if (showTitleOnStream) View.VISIBLE else View.GONE
             overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
             overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
-            overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate() } catch (e: Exception) {}
+            overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate()
+        } catch (e: Exception) {}
     }
-    // EDIT 1 - was { return } empty
-    private fun applyOverlaysToStream(cam: MultiCamera2?) {
-        try { if (cam == null) return; refreshOverlayView() } catch (e: Exception) {}
-    }
-    override fun onConnectionStarted(url: String) {}
-    override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; checkRealLive() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "FB failed: $reason"); if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
-    override fun onNewBitrate(bitrate: Long) { }
-    override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
+
+    // REAL CONNECTION - no fake flags, no fake delays
+    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
+    override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; Log.e("JSTV_STREAM", "Facebook REAL connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Facebook failed: $reason"); fbConnected = false; if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; countdownRunning = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; countdownRunning = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
+    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; countdownRunning = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
     override fun onAuthSuccess() {}
     private val secondChecker = object : ConnectChecker {
-        override fun onConnectionStarted(url: String) {}
-        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; checkRealLive() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YT failed: $reason"); if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); checkRealLiveOrFail() } }
-        override fun onNewBitrate(bitrate: Long) { }
-        // EDIT 2 - added if (::webView.isInitialized) guard
-        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
-        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
+        override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting YT: $url") }
+        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; Log.e("JSTV_STREAM", "YouTube REAL connected"); onAnyRealConnected() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YouTube failed: $reason"); ytConnected = false; if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; countdownRunning = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; countdownRunning = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } } }
+        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; countdownRunning = false; ytConnected = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }
         override fun onAuthSuccess() {}
     }
-    private fun checkRealLive() {
-        if (!pendingLive && !isLive) return
+
+    // REAL ORDER: CONNECTING -> CONNECTED -> COUNTDOWN 3-2-1 -> LIVE
+    private fun onAnyRealConnected() {
+        if (!pendingLive || isLive || countdownRunning) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
         if (!anyConnected) return
-        openGlView.postDelayed({
-            if (!pendingLive && !isLive) return@postDelayed
-            val dests = mutableListOf<String>()
-            if (wantFb && fbConnected) dests.add("Facebook")
-            if (wantYt && ytConnected) dests.add("YouTube")
-            if (dests.isEmpty()) return@postDelayed
-            pendingLive = false; isLive = true
-            Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show()
-            webView.evaluateJavascript("onRealLive();", null)
-        }, 800)
+        countdownRunning = true
+        if (::webView.isInitialized) webView.evaluateJavascript("onPrismConnected();", null)
+        val counts = listOf(3, 2, 1)
+        counts.forEachIndexed { index, n ->
+            mainHandler.postDelayed({
+                if (!pendingLive) return@postDelayed
+                if (::webView.isInitialized) webView.evaluateJavascript("onCountdownTick($n);", null)
+                if (index == counts.lastIndex) {
+                    mainHandler.postDelayed({
+                        if (!pendingLive) return@postDelayed
+                        val dests = mutableListOf<String>()
+                        if (wantFb && fbConnected) dests.add("Facebook")
+                        if (wantYt && ytConnected) dests.add("YouTube")
+                        if (dests.isEmpty()) { pendingLive = false; countdownRunning = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null); return@postDelayed }
+                        pendingLive = false; countdownRunning = false; isLive = true
+                        Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show()
+                        if (::webView.isInitialized) webView.evaluateJavascript("onRealLive();", null)
+                    }, 1000)
+                }
+            }, (index * 1000).toLong())
+        }
     }
-    private fun checkRealLiveOrFail() {
-        openGlView.postDelayed({
-            if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; webView.evaluateJavascript("onRealFailed();", null) }
-        }, 3000)
-    }
+
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } } else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show() }
@@ -167,75 +199,64 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (pass.length < 6) { Toast.makeText(this, "Password must be 6+ characters", Toast.LENGTH_LONG).show(); return }
         if (mode == "signup" && name.isBlank()) { Toast.makeText(this, "Enter your name for Sign Up", Toast.LENGTH_LONG).show(); return }
         if (mode == "signup") {
-            auth.createUserWithEmailAndPassword(email, pass).addOnSuccessListener { r -> val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = name.ifBlank { email.substringBefore("@") }; prefs().edit().putBoolean("registered_${u.uid}", true).apply(); saveLastLogin(); val a = listOf(jstvUserName, jstvUserEmail, "signup", "true", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); Toast.makeText(this, "Account created for $jstvUserEmail", Toast.LENGTH_SHORT).show() }
-            .addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("already in use")) Toast.makeText(this, "You already have an account - Tap Sign In with Email", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign Up failed: $m", Toast.LENGTH_LONG).show() }
+            auth.createUserWithEmailAndPassword(email, pass).addOnSuccessListener { r ->
+                val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = name.ifBlank { email.substringBefore("@") }
+                prefs().edit().putBoolean("registered_${u.uid}", true).apply(); saveLastLogin()
+                val a = listOf(jstvUserName, jstvUserEmail, "signup", "true", "false").joinToString(",") { JSONObject.quote(it) }
+                webView.evaluateJavascript("onGoogleLogin($a);", null); Toast.makeText(this, "Account created for $jstvUserEmail", Toast.LENGTH_SHORT).show()
+            }.addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("already in use")) Toast.makeText(this, "You already have an account - Tap Sign In with Email", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign Up failed: $m", Toast.LENGTH_LONG).show() }
         } else {
-            auth.signInWithEmailAndPassword(email, pass).addOnSuccessListener { r -> val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = u.displayName ?: email.substringBefore("@"); saveLastLogin(); val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); Toast.makeText(this, "Welcome back $jstvUserEmail", Toast.LENGTH_SHORT).show() }
-            .addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("incorrect") || m.contains("invalid") || m.contains("credential")) Toast.makeText(this, "Wrong password - Tap Forgot Password", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign In failed: $m", Toast.LENGTH_LONG).show() }
+            auth.signInWithEmailAndPassword(email, pass).addOnSuccessListener { r ->
+                val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = u.displayName ?: email.substringBefore("@"); saveLastLogin()
+                val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }
+                webView.evaluateJavascript("onGoogleLogin($a);", null); Toast.makeText(this, "Welcome back $jstvUserEmail", Toast.LENGTH_SHORT).show()
+            }.addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("incorrect") || m.contains("invalid") || m.contains("credential")) Toast.makeText(this, "Wrong password - Tap Forgot Password", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign In failed: $m", Toast.LENGTH_LONG).show() }
         }
     }
     private fun doForgotPassword(email: String) { val auth = firebaseAuth; if (auth == null) { Toast.makeText(this, "Login not configured - Firebase missing", Toast.LENGTH_LONG).show(); return }; if (!isValidEmail(email)) { Toast.makeText(this, "Enter your email first", Toast.LENGTH_LONG).show(); return }; auth.sendPasswordResetEmail(email).addOnSuccessListener { Toast.makeText(this, "Reset link sent to $email", Toast.LENGTH_LONG).show() }.addOnFailureListener { Toast.makeText(this, "Reset failed: ${it.message}", Toast.LENGTH_LONG).show() } }
     private fun doSignOut() { try { firebaseAuth?.signOut() } catch (e: Exception) {}; jstvUserId = ""; jstvUserEmail = ""; jstvUserName = ""; prefs().edit().remove("last_jstv_uid").remove("last_jstv_email").remove("last_jstv_name").apply(); webView.evaluateJavascript("onLoggedOut();", null); Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show() }
     private fun restoreLoginSession() {
         val auth = firebaseAuth; val u = auth?.currentUser
-        if (u != null) { jstvUserId = u.uid; jstvUserEmail = u.email ?: prefs().getString("last_jstv_email","") ?: ""; jstvUserName = u.displayName ?: prefs().getString("last_jstv_name","") ?: jstvUserEmail.substringBefore("@"); saveLastLogin(); val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); return }
-        val lastEmail = prefs().getString("last_jstv_email","") ?: ""; val lastName = prefs().getString("last_jstv_name","") ?: ""; val lastUid = prefs().getString("last_jstv_uid","") ?: ""
+        if (u != null) { jstvUserId = u.uid; jstvUserEmail = u.email ?: prefs().getString("last_jstv_email", "") ?: ""; jstvUserName = u.displayName ?: prefs().getString("last_jstv_name", "") ?: jstvUserEmail.substringBefore("@"); saveLastLogin(); val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); return }
+        val lastEmail = prefs().getString("last_jstv_email", "") ?: ""; val lastName = prefs().getString("last_jstv_name", "") ?: ""; val lastUid = prefs().getString("last_jstv_uid", "") ?: ""
         if (lastEmail.isNotBlank() && lastUid.isNotBlank()) { jstvUserId = lastUid; jstvUserEmail = lastEmail; jstvUserName = lastName.ifBlank { lastEmail.substringBefore("@") }; val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null) }
     }
-    private fun normPlatform(p: String): String { val s = p.trim().lowercase(); return when(s) { "fb", "facebook", "facebook studio", "face", "f" -> "fb"; "yt", "youtube", "youtube studio", "you", "y" -> "yt"; else -> "fb" } }
-    private fun openStudioInChrome(platform: String) { val np = normPlatform(platform); studioPendingPlatform = np; val url = if (np == "yt") "https://studio.youtube.com" else "https://www.facebook.com/live/producer"; try { val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)); intent.setPackage("com.android.chrome"); startActivity(intent) } catch(e: Exception) { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }; Toast.makeText(this, "STUDIO OPENED IN CHROME - For comments only", Toast.LENGTH_LONG).show() }
+    private fun normPlatform(p: String): String { val s = p.trim().lowercase(); return when (s) { "fb", "facebook", "facebook studio", "face", "f" -> "fb"; "yt", "youtube", "youtube studio", "you", "y" -> "yt"; else -> "fb" } }
+    private fun openStudioInChrome(platform: String) { val np = normPlatform(platform); studioPendingPlatform = np; val url = if (np == "yt") "https://studio.youtube.com" else "https://www.facebook.com/live/producer"; try { val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)); intent.setPackage("com.android.chrome"); startActivity(intent) } catch (e: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Toast.makeText(this, "Studio opened in Chrome - For comments only", Toast.LENGTH_LONG).show() }
     private fun pasteKeyFromClipboard() { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; if (txt.isBlank()) { Toast.makeText(this, "Clipboard empty", Toast.LENGTH_LONG).show(); return }; studioKeyInput.setText(txt); studioKeyInput.setSelection(txt.length); Toast.makeText(this, "Pasted", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(this, "Paste failed", Toast.LENGTH_LONG).show() } }
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
-    private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p=="fb") "FACEBOOK - PRISM DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - PRISM DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; android.app.AlertDialog.Builder(this).setTitle("Prism Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d,_ -> d.dismiss() }.show() }
+    private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
-    private fun tryPauseResume(pause: Boolean) { val cam = multiCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
+    private fun tryPauseResume(pause: Boolean) { val cam = multiCamera ?: return; try { if (pause) { cam.disableVideo(); cam.disableAudio() } else { cam.enableVideo(); cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun startCameraPreview() { try { if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return; openGlView.visibility = View.VISIBLE; if (!isEncoderPrepared) { if (!cam.prepareAudio()) return; if (!cam.prepareVideo(960, 540, 30, 1200 * 1024, CameraHelper.getCameraOrientation(this))) return; isEncoderPrepared = true }; cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { openGlView.postDelayed({ startCameraPreview() }, 500) } }
+    private fun startCameraPreview() {
+        try {
+            if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return
+            openGlView.visibility = View.VISIBLE
+            if (!isEncoderPrepared) {
+                if (!cam.prepareAudio()) { Log.e("JSTV_STREAM", "prepareAudio failed"); return }
+                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, CameraHelper.getCameraOrientation(this))) { Log.e("JSTV_STREAM", "prepareVideo 1280x720 failed"); return }
+                isEncoderPrepared = true
+            }
+            cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
+        } catch (e: Exception) { Log.e("JSTV_STREAM", "startCameraPreview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) }
+    }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
-    // FIXED showOAuth - was only shouldOverrideUrlLoading, token in #fragment never captured
-                private fun showOAuth(url: String, onToken: (String) -> Unit) {
+    private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
-        dialogView.settings.javaScriptEnabled = true
-        dialogView.settings.domStorageEnabled = true
-        dialogView.settings.databaseEnabled = true
-        dialogView.settings.javaScriptCanOpenWindowsAutomatically = true
-        dialogView.settings.loadWithOverviewMode = true
-        dialogView.settings.useWideViewPort = true
-        dialogView.settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        dialogView.settings.javaScriptEnabled = true; dialogView.settings.domStorageEnabled = true; dialogView.settings.databaseEnabled = true; dialogView.settings.javaScriptCanOpenWindowsAutomatically = true; dialogView.settings.loadWithOverviewMode = true; dialogView.settings.useWideViewPort = true
         try { android.webkit.CookieManager.getInstance().setAcceptCookie(true); android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(dialogView, true) } catch (e: Exception) {}
-        dialogView.isFocusable = true
-        dialogView.isFocusableInTouchMode = true
-
-        // FULL SCREEN DIALOG - NOT AlertDialog. AlertDialog cuts Facebook off.
+        dialogView.isFocusable = true; dialogView.isFocusableInTouchMode = true
         val dlg = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
-        val container = android.widget.LinearLayout(this)
-        container.orientation = android.widget.LinearLayout.VERTICAL
-        container.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-
-        val title = android.widget.TextView(this)
-        title.text = "Login - Pick YOUR Account"
-        title.setTextSize(18f)
-        title.setPadding(40, 40, 40, 20)
-        container.addView(title)
-
-        val params = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        container.addView(dialogView, params)
-
-        val cancel = android.widget.Button(this)
-        cancel.text = "CANCEL"
-        cancel.setOnClickListener { dlg.dismiss() }
-        container.addView(cancel)
-
+        val container = LinearLayout(this); container.orientation = LinearLayout.VERTICAL; container.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+        val title = TextView(this); title.text = "Login - Pick YOUR Account"; title.textSize = 18f; title.setPadding(40, 40, 40, 20); container.addView(title)
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f); container.addView(dialogView, params)
+        val cancel = Button(this); cancel.text = "CANCEL"; cancel.setOnClickListener { dlg.dismiss() }; container.addView(cancel)
         dlg.setContentView(container)
         var tokenHandled = false
         fun handleUrl(u: String): Boolean {
             if (tokenHandled) return true
-            if (u.startsWith("https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html") || u.contains("access_token=")) {
-                tokenHandled = true
-                try { dlg.dismiss() } catch (e: Exception) {}
-                onToken(u.substringAfter("#", u))
-                return true
-            }
+            if (u.startsWith(FB_REDIRECT) || u.startsWith(GOOGLE_REDIRECT) || u.contains("access_token=")) { tokenHandled = true; try { dlg.dismiss() } catch (e: Exception) {}; onToken(u.substringAfter("#", u)); return true }
             return false
         }
         dialogView.webViewClient = object : WebViewClient() {
@@ -244,11 +265,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
             override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
         }
-        dialogView.webChromeClient = WebChromeClient()
-        dialogView.loadUrl(url)
-        dlg.show()
+        dialogView.webChromeClient = WebChromeClient(); dialogView.loadUrl(url); dlg.show()
     }
-        private fun loginFacebookPrism() {
+    private fun loginFacebookPrism() {
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&scope=pages_show_list,pages_read_engagement,pages_manage_posts&response_type=token"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesPrism(token) } }
     }
@@ -262,61 +281,25 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 AlertDialog.Builder(this).setTitle("Pick YOUR Facebook Page").setItems(names.toTypedArray()) { _, which ->
                     fbPageId = ids[which]; fbPageToken = toks[which]
                     prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply()
-                    webView.evaluateJavascript("onPrismFbAdded('${names[which].replace("'","")}');", null)
+                    webView.evaluateJavascript("onPrismFbAdded('${names[which].replace("'", "")}');", null)
                     Toast.makeText(this, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show()
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-        private fun createFbLivePrism(onReady: () -> Unit) {
+    private fun createFbLivePrism(onReady: () -> Unit) {
         val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
         httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
             val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
             Log.e("JSTV_STREAM", "FB live_videos: $body")
-            Log.e("JSTV_STREAM", "FB url picked: $url")
             if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
             fbPrismUrl = url; onReady()
         }
     }
-        // --- LOGOUT - ONLY THIS, NO DUPLICATE ---
-    fun logoutFacebook() {
-        fbUserToken = ""
-        fbPageId = ""
-        fbPageToken = ""
-        prefs().edit()
-            .remove("fb_user_token")
-            .remove("fb_page_id")
-            .remove("fb_page_token")
-            .remove("fb_page_name")
-            .apply()
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        android.webkit.CookieManager.getInstance().flush()
-        webView.evaluateJavascript("onPrismFbRemoved();", null)
-        Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
-    }
-
-    fun logoutYouTube() {
-        ytAccessToken = ""
-        prefs().edit().remove("yt_token").apply()
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        android.webkit.CookieManager.getInstance().flush()
-        webView.evaluateJavascript("onPrismYtRemoved();", null)
-        Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
-    }
-
-    fun addLogoutButtons(parent: android.widget.LinearLayout) {
-        val btnFb = android.widget.Button(this)
-        btnFb.text = "Logout Facebook / Switch Account"
-        btnFb.setOnClickListener { logoutFacebook() }
-        parent.addView(btnFb)
-
-        val btnYt = android.widget.Button(this)
-        btnYt.text = "Logout YouTube / Switch Account"
-        btnYt.setOnClickListener { logoutYouTube() }
-        parent.addView(btnYt)
-    }
-        private fun createYtLivePrism(onReady: () -> Unit) {
+    fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onPrismFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
+    fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onPrismYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
+    private fun createYtLivePrism(onReady: () -> Unit) {
         val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
         val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
         httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
@@ -326,30 +309,75 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
                 val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
                 if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
-                val ingAddr = ing.optString("ingestionAddress")
-                val streamName = ing.optString("streamName")
+                val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
                 if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); pendingLive = false; webView.evaluateJavascript("onRealFailed();", null); return@httpPost }
-                ytPrismUrl = "$ingAddr/$streamName"
-                Log.e("JSTV_STREAM", "YT url picked: $ytPrismUrl")
+                ytPrismUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytPrismUrl")
                 httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
             }
         }
     }
     private fun loginYouTubePrism() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
-        val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=$GOOGLE_REDIRECT&response_type=token&scope=${java.net.URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
+        val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onPrismYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
     private fun startPrismLive(wantFbP: Boolean, wantYtP: Boolean) {
-        wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""
+        wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbPrismUrl = ""; ytPrismUrl = ""; countdownRunning = false
         if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
-        if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token","") ?: ""; fbPageId = prefs().getString("fb_page_id","") ?: "" }
-        if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token","") ?: "" }
+        if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
+        if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
         if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Login with YOUR Page", Toast.LENGTH_LONG).show(); return }
         if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - Login with YOUR Google", Toast.LENGTH_LONG).show(); return }
-        pendingLive = true; Toast.makeText(this, "Getting DIRECT stream URL - Prism style...", Toast.LENGTH_SHORT).show()
+        pendingLive = true
+        if (::webView.isInitialized) webView.evaluateJavascript("onPrismConnecting();", null)
+        Toast.makeText(this, "Connecting...", Toast.LENGTH_SHORT).show()
         if (wantFb) { createFbLivePrism { if (wantYt) createYtLivePrism { startRealStreamPrism() } else startRealStreamPrism() } } else if (wantYt) { createYtLivePrism { startRealStreamPrism() } }
     }
+    // ONLY ONE startRealStreamPrism - no duplicate. No stopPreview, no re-prepare. Encoder already prepared in preview.
+    private fun startRealStreamPrism() {
+        if (!pendingLive) return
+        val cam = multiCamera ?: run { pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null); return }
+        val fbUrl = if (wantFb) fbPrismUrl else ""
+        val ytUrl = if (wantYt) ytPrismUrl else ""
+        if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null); return }
+        try {
+            if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl)
+            if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl)
+        } catch (e: Exception) { Log.e("JSTV_STREAM", "startStream failed: ${e.message}"); pendingLive = false; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null); return }
+        // Countdown starts ONLY in onAnyRealConnected() after real onConnectionSuccess. This is only a 20s fail-safe timeout.
+        mainHandler.postDelayed({ if (pendingLive && !fbConnected && !ytConnected && !countdownRunning) { pendingLive = false; try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}; try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}; if (::webView.isInitialized) webView.evaluateJavascript("onRealFailed();", null) } }, 20000)
+    }
+    private fun stopRealStream() {
+        try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
+        try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}
+        isLive = false; pendingLive = false; countdownRunning = false; fbConnected = false; ytConnected = false; wantFb = false; wantYt = false; fbPrismUrl = ""; ytPrismUrl = ""
+        try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
+        isEncoderPrepared = false; openGlView.post { startCameraPreview() }
+        if (::webView.isInitialized) webView.evaluateJavascript("onRealStopped();", null)
+    }
+
+    inner class JsBridge {
+        @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
+        @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
+        @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
+        @JavascriptInterface fun forgotPassword(email: String) { runOnUiThread { doForgotPassword(email) } }
+        @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
+        @JavascriptInterface fun onPageChanged(page: String) {}
+        @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg) } }
+        @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
+        @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
+        @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
+        @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
+        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } }
+        @JavascriptInterface fun prismLoginFb() { runOnUiThread { loginFacebookPrism() } }
+        @JavascriptInterface fun prismLoginYt() { runOnUiThread { loginYouTubePrism() } }
+        @JavascriptInterface fun startPrismLive(fb: Boolean, yt: Boolean) { runOnUiThread { startPrismLive(fb, yt) } }
+        @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
+        @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
+        @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
+        @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
@@ -364,17 +392,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
         val topBar = LinearLayout(this); topBar.orientation = LinearLayout.VERTICAL; topBar.setBackgroundColor(Color.BLACK); topBar.setPadding(12, 12, 12, 8)
         val keyRow = LinearLayout(this); keyRow.orientation = LinearLayout.HORIZONTAL; keyRow.gravity = Gravity.CENTER_VERTICAL
-        val closeBtn = Button(this); closeBtn.text = "BACK TO JSTV"; closeBtn.setBackgroundColor(Color.YELLOW); closeBtn.setTextColor(Color.BLACK); closeBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch(e: Exception) {} }
+        val closeBtn = Button(this); closeBtn.text = "BACK TO JSTV"; closeBtn.setBackgroundColor(Color.YELLOW); closeBtn.setTextColor(Color.BLACK); closeBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {} }
         studioKeyInput = EditText(this); studioKeyInput.hint = "Paste Stream Key here"; studioKeyInput.setTextColor(Color.WHITE); studioKeyInput.setHintTextColor(Color.GRAY); studioKeyInput.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         val pasteBtn = Button(this); pasteBtn.text = "PASTE"; pasteBtn.setBackgroundColor(Color.WHITE); pasteBtn.setTextColor(Color.BLACK); pasteBtn.setOnClickListener { pasteKeyFromClipboard() }
         val addKeyBtn = Button(this); addKeyBtn.text = "ADD KEY"; addKeyBtn.setBackgroundColor(Color.GREEN); addKeyBtn.setTextColor(Color.BLACK); addKeyBtn.setOnClickListener { addStudioKeyNow() }
         keyRow.addView(closeBtn); keyRow.addView(studioKeyInput); keyRow.addView(pasteBtn); keyRow.addView(addKeyBtn)
         val studioRow = LinearLayout(this); studioRow.orientation = LinearLayout.HORIZONTAL; studioRow.gravity = Gravity.CENTER_VERTICAL
-        val backFbBtn = Button(this); backFbBtn.text = "BACK TO FACEBOOK STUDIO"; backFbBtn.setBackgroundColor(Color.rgb(24,119,242)); backFbBtn.setTextColor(Color.WHITE); backFbBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backFbBtn.setOnClickListener { openStudioInChrome("fb") }
+        val backFbBtn = Button(this); backFbBtn.text = "BACK TO FACEBOOK STUDIO"; backFbBtn.setBackgroundColor(Color.rgb(24, 119, 242)); backFbBtn.setTextColor(Color.WHITE); backFbBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backFbBtn.setOnClickListener { openStudioInChrome("fb") }
         val backYtBtn = Button(this); backYtBtn.text = "BACK TO YOUTUBE STUDIO"; backYtBtn.setBackgroundColor(Color.RED); backYtBtn.setTextColor(Color.WHITE); backYtBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backYtBtn.setOnClickListener { openStudioInChrome("yt") }
         studioRow.addView(backFbBtn); studioRow.addView(backYtBtn)
         val helpRow = LinearLayout(this); helpRow.orientation = LinearLayout.HORIZONTAL; helpRow.gravity = Gravity.CENTER_VERTICAL
-        val helpTxt = TextView(this); helpTxt.text = "PRISM DIRECT - Login, no Studio key needed"; helpTxt.setTextColor(Color.YELLOW); helpTxt.textSize = 11f; helpTxt.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        val helpTxt = TextView(this); helpTxt.text = "DIRECT - Login, no Studio key needed"; helpTxt.setTextColor(Color.YELLOW); helpTxt.textSize = 11f; helpTxt.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         val helpBtn = Button(this); helpBtn.text = "HOW?"; helpBtn.setBackgroundColor(Color.argb(255, 51, 51, 51)); helpBtn.setTextColor(Color.WHITE); helpBtn.setOnClickListener { showStudioHelp() }
         val backLiveBtn = Button(this); backLiveBtn.text = "BACK TO JSTV LIVE"; backLiveBtn.setBackgroundColor(Color.YELLOW); backLiveBtn.setTextColor(Color.BLACK); backLiveBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {} }
         helpRow.addView(helpTxt); helpRow.addView(helpBtn); helpRow.addView(backLiveBtn)
@@ -447,7 +475,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         .keyRow input{flex:1}.keyRow button{white-space:nowrap}
         .commentItem{background:#1a1a1a;border-radius:12px;padding:12px;margin:10px 0}.commentReply{background:#222;border-radius:8px;padding:8px;margin:6px 0}
         </style></head><body>
-        <div id="countdownOverlay"><div id="countdownNum">3</div><div>Get Ready...</div></div>
+        <div id="countdownOverlay"><div id="countdownNum">3</div><div id="countdownLabel">Connecting...</div></div>
         <div id="p1" class="page show"><div class="logo" onclick="devTap()">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shalom TV<br>Broadcast Studio</p><button class="btn" onclick="goToPermissions()">START</button></div>
         <div id="p2" class="page"><div style="text-align:center;padding:20px 10px 10px"><div style="width:64px;height:64px;background:gold;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:18px">JSTV</div><h2 style="font-size:22px;color:#111">Please grant the following<br>permission to use JSTV app.</h2></div><div class="prismRow"><div class="prismIcon">📷</div><div><b style="color:#111">1. Camera (Required)</b><p style="color:#666;font-size:13px">Permission required for live streaming.</p></div></div><div class="prismRow"><div class="prismIcon">🎤</div><div><b style="color:#111">2. Microphone (Required)</b><p style="color:#666;font-size:13px">Permission required for voice recording.</p></div></div><div class="prismRow"><div class="prismIcon">🔔</div><div><b style="color:#111">3. Notifications</b><p style="color:#666;font-size:13px">Permission required for Live Streaming info.</p></div></div><div style="padding:20px 0"><button class="btn" style="background:#111;color:#fff" onclick="requestJstvPermissions()">OK</button></div></div>
         <div id="p3" class="page"><div style="text-align:center"><div onclick="devTap()" style="width:56px;height:56px;background:gold;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000">JSTV</div><h1>JSTV Live Studio</h1></div><input id="authName" placeholder="Your Name (for Sign Up)"><input id="authEmail" placeholder="Email - e.g. you@gmail.com"><div style="display:flex;gap:6px"><input id="authPass" type="password" placeholder="Password - 6+ characters" style="flex:1"><button class="smallBtn" style="background:#333;color:#fff" onclick="togglePass()">👁</button></div><button class="btn btn-green" onclick="emailAuth('signup')">Sign Up with Email</button><button class="btn btn-blue" onclick="emailAuth('signin')">Sign In with Email</button><button class="linkBtn" onclick="forgotPassword()">Forgot Password? Send Reset Link</button><p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button></div>
@@ -470,29 +498,28 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="devPanel" class="overlay2" style="z-index:90"><h2>🛡 Developer Panel</h2><p style="color:#00ff88">You are Developer - Local only on this phone</p><div class="card"><b>📺 Your Live History (This Phone Only)</b><div id="devHistoryList"></div><button class="btn btn-dark" onclick="devRefreshHistory()">Refresh History</button></div><button class="btn btn-dark" onclick="document.getElementById('devPanel').style.display='none'">Close Developer Panel</button></div>
         <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser" onclick="devTap()">User: Not signed in - Tap 5x for Developer</p><h3>Live History (This Phone Only)</h3><div id="historyListQuick"></div><button class="btn" style="background:red;color:#fff" onclick="signOut()">Sign Out - JSTV</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
         <div id="commentsPage" class="overlay2" style="background:#000;padding:0"><div class="stickyBar" style="padding:12px"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeComments()">⬅ BACK TO LIVE</button></div><div style="padding:0 16px 16px"><h2>💬 Comments</h2><p style="color:#aaa;font-size:14px">Real comments are only in Facebook / YouTube in Chrome. Tap below to open them.</p><button class="btn btn-blue" onclick="tapPlatform('fb')">Open Facebook - See Real Comments</button><button class="btn" style="background:red;color:#fff" onclick="tapPlatform('yt')">Open YouTube - See Real Comments</button></div></div>
-        <div id="studioPage" class="overlay"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeStudio()">⬅ BACK TO LIVE CAMERA</button></div><h2>My Studio - Setup Goes INTO Video</h2>
+        <div id="studioPage" class="overlay"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeStudio()">⬅ BACK TO LIVE CAMERA</button></div><h2>My Studio - Setup Goes On Screen</h2>
         <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"></div><button class="btn btn-dark" id="removeAllBtn" style="display:none" onclick="clearAllOverlays()">Remove ALL</button></div>
-        <div class="card" style="border:2px solid #00BFFF"><b>❄️ COOL MODE</b><button class="btn btn-blue" id="coolBtn" onclick="toggleCool()">❄️ COOL MODE: ON</button></div>
         <div class="card"><b>🎬 INTRO</b><input id="editIntroTitle" value="JSTV LIVE" oninput="document.getElementById('introTitle').value=this.value"><input type="file" accept="image/*,video/*" onchange="loadIntroFile(this)"><button class="btn btn-green" onclick="openIntroPage()">+ ADD / EDIT INTRO</button></div>
         <div class="card"><b>🔁 LOOP FILE</b><input type="file" accept="video/*,image/*" onchange="loadLoopFile(this)"><p id="loopChosenLabel" style="color:#aaa">No Loop file yet</p><button class="btn btn-dark" id="previewLoopBtn" style="display:none" onclick="previewLoop()">Show Loop File</button></div>
-        <div class="card" style="border:2px solid gold"><h3>✨ WIDGETS - JSTV</h3><label><input type="checkbox" id="hideAfterMotion" style="width:auto"> Hide after motion is complete</label><input id="widgetText" value="SUNDAY SERVICE LIVE"><input id="widgetSub" value="Jehovah Shalom TV - Mombasa"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="smallBtn" style="background:#FFD700;color:#000" onclick="showWidgetTab('title')">TITLE</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('saver')">SCREEN SAVER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('clock')">CLOCK/TIMER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('social')">SOCIAL</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('caption')">CAPTION</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('sticker')">STICKER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('location')">📍 LOCATION</button></div><div id="widgetGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"></div><button class="btn btn-green" onclick="addWidgetToScreen()">+ ADD WIDGET TO SCREEN + STREAM</button><button class="btn btn-dark" onclick="removeFromScreen('ovWidget');removeFromScreen('ovSaver');removeFromScreen('ovClock')">Remove Widget</button></div>
-        <div class="card"><b>1. LOGO</b><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><input type="file" accept="image/*" onchange="loadLogoFile(this)"><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" id="removeLogoBtn" style="display:none" onclick="removeFromScreen('ovLogo')">Remove</button></div>
-        <div class="card"><b>2. TITLE</b><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value;syncOverlay()"><input id="editTitleSub" value="Jehovah Shalom TV" oninput="document.getElementById('ovTitleSub').innerText=this.value;syncOverlay()"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" id="removeTitleBtn" style="display:none" onclick="removeFromScreen('ovTitle')">Remove</button></div>
-        <div class="card"><b>3. HEADING</b><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value;syncOverlay()"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" id="removeHeadingBtn" style="display:none" onclick="removeFromScreen('ovHeading')">Remove</button></div>
-        <div class="card"><b>4. SCROLLING TEXT</b><input id="editScrollText" value="📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live -" oninput="syncOverlay()"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN + STREAM</button><button class="btn btn-dark" id="removeScrollBtn" style="display:none" onclick="removeFromScreen('ovScroll')">Remove</button></div>
+        <div class="card" style="border:2px solid gold"><h3>✨ WIDGETS - JSTV</h3><label><input type="checkbox" id="hideAfterMotion" style="width:auto"> Hide after motion is complete</label><input id="widgetText" value="SUNDAY SERVICE LIVE"><input id="widgetSub" value="Jehovah Shalom TV - Mombasa"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="smallBtn" style="background:#FFD700;color:#000" onclick="showWidgetTab('title')">TITLE</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('saver')">SCREEN SAVER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('clock')">CLOCK/TIMER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('social')">SOCIAL</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('caption')">CAPTION</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('sticker')">STICKER</button><button class="smallBtn" style="background:#333;color:#fff" onclick="showWidgetTab('location')">📍 LOCATION</button></div><div id="widgetGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"></div><button class="btn btn-green" onclick="addWidgetToScreen()">+ ADD WIDGET TO SCREEN</button><button class="btn btn-dark" onclick="removeFromScreen('ovWidget');removeFromScreen('ovSaver');removeFromScreen('ovClock')">Remove Widget</button></div>
+        <div class="card"><b>1. LOGO</b><input id="editLogoText" value="JSTV" oninput="setLogoText(this.value)"><input type="file" accept="image/*" onchange="loadLogoFile(this)"><input type="range" min="10" max="100" value="56" oninput="setOvSize('ovLogo',this.value)"><button class="btn btn-green" onclick="addToScreen('ovLogo')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeLogoBtn" style="display:none" onclick="removeFromScreen('ovLogo')">Remove</button></div>
+        <div class="card"><b>2. TITLE</b><input id="editTitleText" value="Mtume Kevin Liyayi" oninput="document.getElementById('ovTitleText').innerText=this.value;syncOverlay()"><input id="editTitleSub" value="Jehovah Shalom TV" oninput="document.getElementById('ovTitleSub').innerText=this.value;syncOverlay()"><button class="btn btn-green" onclick="addToScreen('ovTitle')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeTitleBtn" style="display:none" onclick="removeFromScreen('ovTitle')">Remove</button></div>
+        <div class="card"><b>3. HEADING</b><input id="editHeadingText" value="SUNDAY SERVICE LIVE" oninput="document.getElementById('ovHeadingText').innerText=this.value;syncOverlay()"><button class="btn btn-green" onclick="addToScreen('ovHeading')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeHeadingBtn" style="display:none" onclick="removeFromScreen('ovHeading')">Remove</button></div>
+        <div class="card"><b>4. SCROLLING TEXT</b><input id="editScrollText" value="📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live -" oninput="syncOverlay()"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeScrollBtn" style="display:none" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><input type="file" accept="image/*,video/*" onchange="loadFile(this)"><p id="fileChosenLabel" style="color:#aaa">No file chosen yet</p><div id="fileList"></div><button class="btn btn-dark" id="playFileBtn" style="display:none" onclick="playFile()">▶ Play File</button><button class="btn btn-green" id="addFileBtn" style="display:none" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeFileBtn" style="display:none" onclick="removeFromScreen('ovFile')">Remove</button></div>
         <div class="stickyBottom"><button class="btn btn-green" onclick="closeStudio()">✅ DONE - BACK TO LIVE</button></div></div>
-        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2>📺 ONE STUDIO - JSTV - PRISM DIRECT</h2><p style="color:#00ff88">Tick 1 or both, login with YOUR account, GO LIVE - No Studio, No Key Copy</p>
+        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2>📺 ONE STUDIO - JSTV - DIRECT</h2><p style="color:#00ff88">Tick 1 or both, login with YOUR account, GO LIVE - No Studio, No Key Copy</p>
         <div class="card" style="border:2px solid #FFD700"><b>☑️ 1. TICK WHERE YOU WANT TO GO LIVE</b>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label></div>
-        <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - PRISM DIRECT</b><p id="fbPrismState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="prismLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
-        <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - PRISM DIRECT</b><p id="ytPrismState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="prismLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
+        <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbPrismState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="prismLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
+        <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - DIRECT</b><p id="ytPrismState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="prismLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
-        <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT - PRISM</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
+        <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
         <script>
         window.onerror=function(m){try{if(window.Android)Android.onJsError(String(m))}catch(e){}return false};
-        let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false};let platformTicked={fb:false,yt:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;let coolOn=true;
+        let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false};let platformTicked={fb:false,yt:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;
         let uploadedFiles=[];let setupShown=false;
         function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
         function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -505,16 +532,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
         function pasteInto(which){if(window.Android)Android.pasteIntoBox(which)}
         function onPastedIntoBox(w,txt){var id=(w==='fb')?'fbKeyInput':'ytKeyInput';document.getElementById(id).value=txt;alert('Pasted - Now tap ADD')}
-        function addKeyFromBox(which){alert('Prism Direct - No key needed. Use + ADD FACEBOOK / + ADD YOUTUBE above.')}
+        function addKeyFromBox(which){alert('Direct - No key needed. Use + ADD FACEBOOK / + ADD YOUTUBE above.')}
         function togglePass(){let el=document.getElementById('authPass');el.type=el.type==='password'?'text':'password'}
         function emailAuth(m){let n=document.getElementById('authName').value.trim();let e=document.getElementById('authEmail').value.trim();let p=document.getElementById('authPass').value;if(window.Android)Android.emailAuth(m,n,e,p)}
         function forgotPassword(){let e=document.getElementById('authEmail').value.trim();if(window.Android)Android.forgotPassword(e)}
         function signOut(){if(window.Android)Android.signOut()}
         function onLoggedOut(){loggedInEmail='';document.getElementById('loginStatus').innerText='Signed out - Login required';document.getElementById('quickUser').innerText='User: Not signed in';show('p3')}
         function enterStudio(){if(!loggedInEmail){alert('Login to JSTV first');return}show('p4')}
-        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found - Please Sign Up first';return}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+') - Tap 5x for Developer';setTimeout(function(){show('p4')},800)}
+        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found - Please Sign Up first';return}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+') - Tap 5x for Developer';show('p4')}
         function flip(){if(window.Android)Android.flipCamera()}
-        function toggleCool(){coolOn=!coolOn;document.getElementById('coolBtn').innerText=coolOn?'COOL MODE: ON':'COOL MODE: OFF';if(window.Android)Android.setCoolMode(coolOn)}
         function openLiveTab(){document.getElementById('studioPicker').style.display='none';document.getElementById('studioPage').style.display='none';document.getElementById('tabLive').classList.add('on')}
         function openStudioTab(){updateOnScreenList();document.getElementById('studioPage').style.display='block'}
         function devTap(){devTaps++;if(devTaps>=5){devTaps=0;document.getElementById('quickPanel').style.display='none';document.getElementById('devLoginPage').style.display='block';return}if(devTaps>=3){alert('Developer: '+devTaps+'/5 taps - Keep tapping!')}setTimeout(function(){devTaps=0},5000)}
@@ -572,11 +598,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function prismLoginYt(){if(window.Android)Android.prismLoginYt()}
         function onPrismFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_prism_fb','1');safeSet('jstv_prism_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbPrismState').innerText='CONNECTED - '+name;document.getElementById('fbPrismState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
         function onPrismYtAdded(){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_prism_yt','1');safeSet('jstv_tick_yt','1');document.getElementById('ytPrismState').innerText='CONNECTED - YOUR YouTube Channel';document.getElementById('ytPrismState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added')}
-        function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt){alert('Tick Facebook or YouTube box first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google');return}document.getElementById('studioPicker').style.display='none';startCountdown(function(){playIntroThen(function(){doStartLivePrism()})})}
-        function startCountdown(cb){let ov=document.getElementById('countdownOverlay');let num=document.getElementById('countdownNum');let vals=['3','2','1','0'];let i=0;ov.style.display='flex';num.innerText=vals[0];let t=setInterval(function(){i++;if(i<vals.length){num.innerText=vals[i]}else{clearInterval(t);ov.style.display='none';cb()}},1000)}
-        function doStartLivePrism(){let dests=[];if(platformTicked.fb)dests.push('Facebook');if(platformTicked.yt)dests.push('YouTube');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();if(window.Android)Android.startPrismLive(platformTicked.fb,platformTicked.yt)}
-        function onRealLive(){isLive=true;enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';document.getElementById('liveBottomDest').innerText=liveDests.join(' • ');startLiveTimer()}
-        function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
+        function onPrismFbRemoved(){platformAdded.fb=false;document.getElementById('fbPrismState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbPrismState').style.color='#aaa'}
+        function onPrismYtRemoved(){platformAdded.yt=false;document.getElementById('ytPrismState').innerText='Not added - Login with YOUR Google';document.getElementById('ytPrismState').style.color='#aaa'}
+        // REAL ORDER - NO fake countdown here. This only starts CONNECTING.
+        function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt){alert('Tick Facebook or YouTube box first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google');return}document.getElementById('studioPicker').style.display='none';playIntroThen(function(){doStartLivePrism()})}
+        function doStartLivePrism(){let dests=[];if(platformTicked.fb)dests.push('Facebook');if(platformTicked.yt)dests.push('YouTube');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startPrismLive(platformTicked.fb,platformTicked.yt)}
+        function showConnecting(){let ov=document.getElementById('countdownOverlay');ov.classList.add('show');document.getElementById('countdownNum').textContent='...';document.getElementById('countdownLabel').textContent='CONNECTING...'}
+        function onPrismConnecting(){showConnecting()}
+        function onPrismConnected(){document.getElementById('countdownLabel').textContent='Connected - Starting...'}
+        function onCountdownTick(n){let ov=document.getElementById('countdownOverlay');ov.classList.add('show');document.getElementById('countdownNum').textContent=String(n);document.getElementById('countdownLabel').textContent='Get Ready...'}
+        function onRealLive(){isLive=true;document.getElementById('countdownOverlay').classList.remove('show');enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';document.getElementById('liveBottomDest').innerText=liveDests.join(' • ');startLiveTimer()}
+        function onRealFailed(){isLive=false;isPaused=false;document.getElementById('countdownOverlay').classList.remove('show');document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
+        function onRealStopped(){onRealFailed()}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
         function endLive(){if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
@@ -592,99 +625,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try{restoreKeys();renderHistory();refreshPlatformUI();showWidgetTab('title');renderFileList();setupRemoveX()}catch(e){if(window.Android)Android.onJsError('init:'+e.message)}
         </script></body></html>
         """.trimIndent()
-        webView.loadDataWithBaseURL("https://jstv.local", html, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
     }
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch(e: Exception) {} }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
     override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
     override fun onDestroy() { super.onDestroy(); try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}; try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
-    inner class JsBridge {
-        @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
-        @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
-        @JavascriptInterface fun forgotPassword(email: String) { runOnUiThread { doForgotPassword(email) } }
-        @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
-        @JavascriptInterface fun setCoolMode(on: Boolean) { coolMode = on }
-        @JavascriptInterface fun onPageChanged(page: String) { }
-        @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg) } }
-        @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
-        @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
-        @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
-        @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
-        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Prism Direct - No key needed", Toast.LENGTH_LONG).show() } }
-        @JavascriptInterface fun prismLoginFb() { runOnUiThread { loginFacebookPrism() } }
-        @JavascriptInterface fun prismLoginYt() { runOnUiThread { loginYouTubePrism() } }
-        @JavascriptInterface fun startPrismLive(fb: Boolean, yt: Boolean) { runOnUiThread { startPrismLive(fb, yt) } }
-        @JavascriptInterface fun startLive(ytKey: String, fbKey: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Use Prism Direct - Tap + ADD FACEBOOK / YOUTUBE", Toast.LENGTH_LONG).show() } }
-        @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
-        @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
-        @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
-    }
-        private var streamTimeoutRunnable: Runnable? = null
-
-        private fun startRealStreamPrism() {
-        if (isLive || pendingLive) return
-        pendingLive = true
-
-        val fbUrl = if (wantFb) fbPrismUrl else ""
-        val ytUrl = if (wantYt) ytPrismUrl else ""
-
-        if (fbUrl.isBlank() && ytUrl.isBlank()) {
-            pendingLive = false
-            Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show()
-            webView.evaluateJavascript("onRealFailed();", null)
-            return
-        }
-
-        val cam = multiCamera ?: run {
-            pendingLive = false
-            webView.evaluateJavascript("onRealFailed();", null)
-            return
-        }
-
-        try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
-
-                val prepared: Boolean = try {
-            cam.prepareAudio() && cam.prepareVideo(
-                960, 540, 30, 1200 * 1024, 2,
-                CameraHelper.getCameraOrientation(this)
-            )
-        } catch (e: Exception) {
-            Log.e("JSTV_STREAM", "Prepare failed: ${e.message}")
-            false
-        }
-
-        if (!prepared) {
-            pendingLive = false
-            Toast.makeText(this, "Encoder init failed - restart app", Toast.LENGTH_LONG).show()
-            webView.evaluateJavascript("onRealFailed();", null)
-            return
-        }
-
-        try { cam.startPreview(currentFacing, 960, 540, 30, CameraHelper.getCameraOrientation(this)) } catch (e: Exception) { Log.e("JSTV_STREAM", "Preview restart failed: ${e.message}") }
-
-        try { if (fbUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") }
-        try { if (ytUrl.isNotBlank()) cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") }
-
-        streamTimeoutRunnable?.let { openGlView.removeCallbacks(it) }
-        val runnable = Runnable {
-            if (pendingLive && !fbConnected && !ytConnected) {
-                pendingLive = false
-                try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
-                try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
-                webView.evaluateJavascript("onRealFailed();", null)
-            }
-        }
-        streamTimeoutRunnable = runnable
-        openGlView.postDelayed(runnable, 20000)
-    }
-    private fun stopRealStream() {
-        try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
-        try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}
-        isLive = false; pendingLive = false; isEncoderPrepared = false; fbConnected = false; ytConnected = false
-        wantFb = false; wantYt = false; fbPrismUrl = ""; ytPrismUrl = ""
-        try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
-        openGlView.post { startCameraPreview() }
-    }
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch(e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
