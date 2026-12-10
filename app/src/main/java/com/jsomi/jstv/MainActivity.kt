@@ -644,15 +644,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
         try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
 
-        val prepared: Boolean
-        try {
-            prepared = cam.prepareAudio() && cam.prepareVideo(
+                val prepared: Boolean = try {
+            cam.prepareAudio() && cam.prepareVideo(
                 960, 540, 30, 1200 * 1024, 2,
                 CameraHelper.getCameraOrientation(this)
             )
         } catch (e: Exception) {
             Log.e("JSTV_STREAM", "Prepare failed: ${e.message}")
-            prepared = false
+            false
         }
 
         if (!prepared) {
