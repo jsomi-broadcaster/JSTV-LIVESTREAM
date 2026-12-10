@@ -645,7 +645,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         // V3 correct: 6-arg prepare, false = OpenGlView, from Pedro docs
         // Do NOT stopPreview here - preview stays intact, stopStream already released encoders
         if (!cam.prepareAudio() || !cam.prepareVideo(
-                960, 540, 30, 1200 * 1024, false,
+                960, 540, 30, 1200 * 1024, 2,
                 CameraHelper.getCameraOrientation(this)
             )
         ) {
