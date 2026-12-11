@@ -333,6 +333,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Login with YOUR Page", Toast.LENGTH_LONG).show(); return }
         if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - Login with YOUR Google", Toast.LENGTH_LONG).show(); return }
     }
+            private fun stopRealStream() {
+        try {
+            pendingLive = false
+            isLive = false
+            try { multiCamera?.stopStream() } catch (e: Exception) {}
+            try { multiCamera?.stopPreview() } catch (e: Exception) {}
+            runOnUiThread {
+                try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+            }
+        } catch (e: Exception) {
+            Log.e("JSTV_STREAM", "stopRealStream failed: $e")
+        }
+    }
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
