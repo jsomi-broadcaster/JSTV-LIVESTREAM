@@ -41,10 +41,11 @@ import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var multiCamera: MultiCamera2? = nul
-    private var isStartingPreview = false
+    private var multiCamera: MultiCamera2? = null
     private var isLive = false
     private var pendingLive = false
+    private var isStartingPreview = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val mainHandler = Handler(Looper.getMainLooper())
     private var jstvTimeoutRunnable: Runnable? = null
     private var jstvFbDone = false
@@ -341,45 +342,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
         if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Login with YOUR Page", Toast.LENGTH_LONG).show(); return }
         if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - Login with YOUR Google", Toast.LENGTH_LONG).show(); return }
-        pendingLive = true; jstvFbDone = false; jstvYtDone = false
-        safeJs("onJstvConnecting();")
-        safeUi { Toast.makeText(this, "Connecting...", Toast.LENGTH_SHORT).show() }
-        if (wantFb) createFbLiveJstv { jstvFbDone = true; checkJstvBothDone() } else jstvFbDone = true
-        if (wantYt) createYtLiveJstv { jstvYtDone = true; checkJstvBothDone() } else jstvYtDone = true
-        checkJstvBothDone()
-    }
-    private fun checkJstvBothDone() {
-        if (wantFb && !jstvFbDone) return
-        if (wantYt && !jstvYtDone) return
-        if (fbJstvUrl.isBlank() && ytJstvUrl.isBlank()) { pendingLive = false; safeJs("onRealFailed();"); return }
-        startRealStreamJstv()
-    }
-            private fun startRealStreamJstv() {
-        runOnUiThread {
-            if (!pendingLive) return@runOnUiThread
-            val cam = multiCamera ?: run { pendingLive = false; safeJs("onRealFailed();"); return@runOnUiThread }
-            if (!hasPermissions()) { pendingLive = false; Toast.makeText(this, "Camera/Mic permission required", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@runOnUiThread }
-            if (!isEncoderPrepared || !cam.isOnPreview) { pendingLive = false; Toast.makeText(this, "Camera preview not ready - wait 2 sec and try again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); openGlView.post { startCameraPreview() }; return@runOnUiThread }
-            val fbUrl = if (wantFb) fbJstvUrl else ""
-            val ytUrl = if (wantYt) ytJstvUrl else ""
-            if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@runOnUiThread }
-            Log.e("JSTV_STREAM", "START fb=[$fbUrl] yt=[$ytUrl] preview=${cam.isOnPreview} prepared=$isEncoderPrepared")
-            jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-            if (fbUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (t: Throwable) { Log.e("JSTV_STREAM", "FB start failed: $t") } }
-            if (ytUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (t: Throwable) { Log.e("JSTV_STREAM", "YT start failed: $t") } }
-            val r = Runnable { if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Throwable) {}; try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Throwable) {}; safeJs("onRealFailed();") } }
-            jstvTimeoutRunnable = r; mainHandler.postDelayed(r, 20000)
-        }
-    }
-    private fun stopRealStream() {
-        jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
-        try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
-        try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}
-        isLive = false; pendingLive = false; fbConnected = false; ytConnected = false; wantFb = false; wantYt = false; fbJstvUrl = ""; ytJstvUrl = ""
-        try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
-        isEncoderPrepared = false; openGlView.post { startCameraPreview() }
-        safeJs("onRealStopped();")
-    }
 
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
