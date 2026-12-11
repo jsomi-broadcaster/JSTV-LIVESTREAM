@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             isStartingPreview = false
         } catch (t: Throwable) { Log.e("JSTV_STREAM", "startCameraPreview failed: $t"); isStartingPreview = false; if (!pendingLive && !isLive) openGlView.postDelayed({ startCameraPreview() }, 1000) }
     }
-    private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
+        private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
         if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
         wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""
         if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
@@ -332,7 +332,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
         if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Login with YOUR Page", Toast.LENGTH_LONG).show(); return }
         if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - Login with YOUR Google", Toast.LENGTH_LONG).show(); return }
-
+    }
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
