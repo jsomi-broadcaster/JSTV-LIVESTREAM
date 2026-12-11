@@ -316,10 +316,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-        private fun startCameraPreview() {
+            private fun startCameraPreview() {
         if (isStartingPreview) return
         try {
             if (!hasPermissions()) return
+            if (multiCamera == null) {
+                multiCamera = MultiCamera2(openGlView, arrayOf(this, this), null)
+            }
             val cam = multiCamera ?: return
             if (cam.isStreaming) return
             if (cam.isOnPreview) return
