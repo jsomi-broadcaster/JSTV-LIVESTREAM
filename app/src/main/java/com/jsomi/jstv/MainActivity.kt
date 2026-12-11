@@ -29,8 +29,8 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-// FIXED PART 1: REMOVED MultiCamera, ADDED Single Camera
-import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
@@ -41,10 +41,7 @@ import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    // FIXED: ONE CAMERA ONLY - REMOVED multiCamera
-    private var singleCamera: RtmpCamera2? = null
-    private var ytCamera: RtmpCamera2? = null // NOT 2nd camera, same camera frame, 2nd encoder for YouTube
-    private var isCameraOpen = false
+    private var multiCamera: MultiCamera2? = null
     private var isLive = false
     private var pendingLive = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -94,29 +91,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun safeUi(block: () -> Unit) { if (isFinishing || isDestroyed) return; runOnUiThread { if (isFinishing || isDestroyed) return@runOnUiThread; try { block() } catch (_: Exception) {} } }
     private fun safeJs(js: String) { safeUi { if (::webView.isInitialized) webView.evaluateJavascript(js, null) } }
 
-    // ===== SINGLE CAMERA - PART 1 - REPLACES MULTICAMERA =====
-    private fun startSingleCamera() {
-        if (isCameraOpen && singleCamera != null) return
-        if (singleCamera == null) singleCamera = RtmpCamera2(openGlView, this)
-        if (singleCamera!!.isOnPreview) { isCameraOpen = true; return }
-        isCameraOpen = true
-    }
-    private fun stopSingleCamera() {
-        try { if (singleCamera != null) { if (singleCamera!!.isStreaming) singleCamera!!.stopStream(); if (singleCamera!!.isOnPreview) singleCamera!!.stopPreview() } } catch (_: Exception) {}
-        try { ytCamera?.stopStream() } catch (_: Exception) {}
-        isCameraOpen = false
-    }
-    private fun goLiveSingleCamera() {
-        if (!isCameraOpen) startSingleCamera()
-        if (fbJstvUrl.isEmpty() && ytJstvUrl.isEmpty()) { safeUi { Toast.makeText(this, "Connect Facebook / YouTube First - RTMP missing", Toast.LENGTH_LONG).show() }; return }
-        pendingLive = true
-        val firstUrl = if (wantFb && fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
-        try { if (singleCamera != null && !singleCamera!!.isStreaming) singleCamera!!.startStream(firstUrl) } catch (e: Exception) { pendingLive = false; safeUi { Toast.makeText(this, "Go Live Failed: ${e.message}", Toast.LENGTH_LONG).show() }; safeJs("onRealFailed();") }
-        jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-        jstvTimeoutRunnable = Runnable { if (pendingLive && !isLive) { pendingLive = false; stopSingleCamera(); safeUi { Toast.makeText(this, "Can't Connect - RTMP No Reply", Toast.LENGTH_LONG).show() }; safeJs("onRealFailed();") } }
-        mainHandler.postDelayed(jstvTimeoutRunnable!!, 10000)
-    }
-
     private fun httpGet(urlStr: String, token: String, onDone: (String) -> Unit) {
         Thread {
             try {
@@ -165,15 +139,25 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (e: Exception) {}
     }
 
-    // REAL CONNECTION - ONE CHECKER FOR BOTH - secondChecker DELETED
+    // REAL CONNECTION - JSTV - no fake
     override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { if (wantFb) fbConnected = true; if (wantYt) ytConnected = true; Log.e("JSTV_STREAM", "REAL connected - single camera"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Failed: $reason"); fbConnected = false; ytConnected = false; Toast.makeText(this, "Failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; Log.e("JSTV_STREAM", "Facebook REAL connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Facebook failed: $reason"); fbConnected = false; if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { fbConnected = false; ytConnected = false; if (isLive) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; ytConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
+    override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
+    private val secondChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting YT: $url") }
+        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; Log.e("JSTV_STREAM", "YouTube REAL connected"); onAnyRealConnected() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YouTube failed: $reason"); ytConnected = false; if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
+        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; safeJs("onRealFailed();") } }
+        override fun onAuthSuccess() {}
+    }
 
+    // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
         if (!pendingLive || isLive) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
@@ -222,7 +206,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }.addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("incorrect") || m.contains("invalid") || m.contains("credential")) Toast.makeText(this, "Wrong password - Tap Forgot Password", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign In failed: $m", Toast.LENGTH_LONG).show() }
         }
     }
-        private fun refreshOverlayView() {
+    private fun refreshOverlayView() {
         try {
             if (overlayView == null) buildOverlayView()
             overlayLogoTv?.text = streamLogo; overlayTitleTv?.text = streamTitle + "\n" + streamSubtitle; overlayHeadingTv?.text = streamHeading; overlayScrollTv?.text = streamScroll
@@ -234,16 +218,23 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (e: Exception) {}
     }
 
-    // EDIT ONLY: ONE CHECKER - secondChecker REMOVED
     // REAL CONNECTION - JSTV - no fake
     override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { if (wantFb) fbConnected = true; if (wantYt) ytConnected = true; Log.e("JSTV_STREAM", "REAL connected - single camera"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Failed: $reason"); fbConnected = false; ytConnected = false; if (wantFb || wantYt) Toast.makeText(this, "Failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; Log.e("JSTV_STREAM", "Facebook REAL connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Facebook failed: $reason"); fbConnected = false; if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { fbConnected = false; ytConnected = false; if (isLive) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; ytConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
+    override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
-    // DELETED: private val secondChecker = object : ConnectChecker { ... } - REMOVED, was 2nd camera
+    private val secondChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting YT: $url") }
+        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; Log.e("JSTV_STREAM", "YouTube REAL connected"); onAnyRealConnected() } }
+        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YouTube failed: $reason"); ytConnected = false; if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
+        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; safeJs("onRealFailed();") } }
+        override fun onAuthSuccess() {}
+    }
 
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
@@ -308,13 +299,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
-    // EDIT ONLY: multiCamera -> singleCamera
-    private fun tryPauseResume(pause: Boolean) { val cam = singleCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
+    private fun tryPauseResume(pause: Boolean) { val cam = multiCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    // EDIT ONLY: multiCamera -> singleCamera
     private fun startCameraPreview() {
         try {
-            if (!hasPermissions()) return; val cam = singleCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return
+            if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return
             openGlView.visibility = View.VISIBLE
             if (!isEncoderPrepared) {
                 if (!cam.prepareAudio()) { Log.e("JSTV_STREAM", "prepareAudio failed"); return }
@@ -324,8 +313,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
         } catch (e: Exception) { Log.e("JSTV_STREAM", "startCameraPreview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) }
     }
-    // EDIT ONLY: multiCamera -> singleCamera
-    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = singleCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
+    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true; dialogView.settings.domStorageEnabled = true; dialogView.settings.databaseEnabled = true; dialogView.settings.javaScriptCanOpenWindowsAutomatically = true; dialogView.settings.loadWithOverviewMode = true; dialogView.settings.useWideViewPort = true
@@ -426,26 +414,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (fbJstvUrl.isBlank() && ytJstvUrl.isBlank()) { pendingLive = false; safeJs("onRealFailed();"); return }
         startRealStreamJstv()
     }
-    // EDIT ONLY: WAS cam.startStream(MultiType.RTMP, 0, fbUrl) + (1, ytUrl) = 2 cameras - NOW 1 camera, 2 RTMPs
     private fun startRealStreamJstv() {
         if (!pendingLive) return
-        val cam = singleCamera ?: run { pendingLive = false; safeJs("onRealFailed();"); return }
+        val cam = multiCamera ?: run { pendingLive = false; safeJs("onRealFailed();"); return }
         val fbUrl = if (wantFb) fbJstvUrl else ""
         val ytUrl = if (wantYt) ytJstvUrl else ""
         if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return }
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-        if (fbUrl.isNotBlank()) { try { if (!cam.isStreaming) cam.startStream(fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") } }
-        if (ytUrl.isNotBlank()) { try { if (ytCamera == null) ytCamera = RtmpCamera2(openGlView, this); if (!ytCamera!!.isStreaming) ytCamera!!.startStream(ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") } }
-        val r = Runnable { if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; try { cam.stopStream() } catch (_: Exception) {}; try { ytCamera?.stopStream() } catch (_: Exception) {}; safeJs("onRealFailed();") } }
+        if (fbUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") } }
+        if (ytUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") } }
+        val r = Runnable { if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}; try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}; safeJs("onRealFailed();") } }
         jstvTimeoutRunnable = r; mainHandler.postDelayed(r, 20000)
     }
-    // EDIT ONLY: multiCamera -> singleCamera + ytCamera
     private fun stopRealStream() {
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
-        try { singleCamera?.stopStream() } catch (e: Exception) {}
-        try { ytCamera?.stopStream() } catch (e: Exception) {}
+        try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}
+        try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}
         isLive = false; pendingLive = false; fbConnected = false; ytConnected = false; wantFb = false; wantYt = false; fbJstvUrl = ""; ytJstvUrl = ""
-        try { if (singleCamera?.isOnPreview == true) singleCamera?.stopPreview() } catch (e: Exception) {}
+        try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
         isEncoderPrepared = false; openGlView.post { startCameraPreview() }
         safeJs("onRealStopped();")
     }
@@ -508,52 +494,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        // EDIT ONLY: OLD multiCamera DELETED, NEW singleCamera
-        singleCamera = RtmpCamera2(openGlView, this)
-        ytCamera = RtmpCamera2(openGlView, this)
+        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null, null, null)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
-            override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        WebView.setWebContentsDebuggingEnabled(true)
-        try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (e: Exception) {}
-        val root = FrameLayout(this)
-        openGlView = OpenGlView(this); openGlView.keepScreenOn = true; openGlView.visibility = View.VISIBLE; openGlView.setZOrderMediaOverlay(true); openGlView.setZOrderOnTop(false)
-        root.addView(openGlView, FrameLayout.LayoutParams(-1, -1))
-        webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
-        root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
-        studioContainer = FrameLayout(this); studioContainer.setBackgroundColor(Color.BLACK); studioContainer.visibility = View.GONE
-        val studioInner = LinearLayout(this); studioInner.orientation = LinearLayout.VERTICAL
-        studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
-        val topBar = LinearLayout(this); topBar.orientation = LinearLayout.VERTICAL; topBar.setBackgroundColor(Color.BLACK); topBar.setPadding(12, 12, 12, 8)
-        val keyRow = LinearLayout(this); keyRow.orientation = LinearLayout.HORIZONTAL; keyRow.gravity = Gravity.CENTER_VERTICAL
-        val closeBtn = Button(this); closeBtn.text = "BACK TO JSTV"; closeBtn.setBackgroundColor(Color.YELLOW); closeBtn.setTextColor(Color.BLACK); closeBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {} }
-        studioKeyInput = EditText(this); studioKeyInput.hint = "Paste Stream Key here"; studioKeyInput.setTextColor(Color.WHITE); studioKeyInput.setHintTextColor(Color.GRAY); studioKeyInput.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        val pasteBtn = Button(this); pasteBtn.text = "PASTE"; pasteBtn.setBackgroundColor(Color.WHITE); pasteBtn.setTextColor(Color.BLACK); pasteBtn.setOnClickListener { pasteKeyFromClipboard() }
-        val addKeyBtn = Button(this); addKeyBtn.text = "ADD KEY"; addKeyBtn.setBackgroundColor(Color.GREEN); addKeyBtn.setTextColor(Color.BLACK); addKeyBtn.setOnClickListener { addStudioKeyNow() }
-        keyRow.addView(closeBtn); keyRow.addView(studioKeyInput); keyRow.addView(pasteBtn); keyRow.addView(addKeyBtn)
-        val studioRow = LinearLayout(this); studioRow.orientation = LinearLayout.HORIZONTAL; studioRow.gravity = Gravity.CENTER_VERTICAL
-        val backFbBtn = Button(this); backFbBtn.text = "BACK TO FACEBOOK STUDIO"; backFbBtn.setBackgroundColor(Color.rgb(24, 119, 242)); backFbBtn.setTextColor(Color.WHITE); backFbBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backFbBtn.setOnClickListener { openStudioInChrome("fb") }
-        val backYtBtn = Button(this); backYtBtn.text = "BACK TO YOUTUBE STUDIO"; backYtBtn.setBackgroundColor(Color.RED); backYtBtn.setTextColor(Color.WHITE); backYtBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backYtBtn.setOnClickListener { openStudioInChrome("yt") }
-        studioRow.addView(backFbBtn); studioRow.addView(backYtBtn)
-        val helpRow = LinearLayout(this); helpRow.orientation = LinearLayout.HORIZONTAL; helpRow.gravity = Gravity.CENTER_VERTICAL
-        val helpTxt = TextView(this); helpTxt.text = "DIRECT - Login, no Studio key needed"; helpTxt.setTextColor(Color.YELLOW); helpTxt.textSize = 11f; helpTxt.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        val helpBtn = Button(this); helpBtn.text = "HOW?"; helpBtn.setBackgroundColor(Color.argb(255, 51, 51, 51)); helpBtn.setTextColor(Color.WHITE); helpBtn.setOnClickListener { showStudioHelp() }
-        val backLiveBtn = Button(this); backLiveBtn.text = "BACK TO JSTV LIVE"; backLiveBtn.setBackgroundColor(Color.YELLOW); backLiveBtn.setTextColor(Color.BLACK); backLiveBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {} }
-        helpRow.addView(helpTxt); helpRow.addView(helpBtn); helpRow.addView(backLiveBtn)
-        topBar.addView(keyRow); topBar.addView(studioRow); topBar.addView(helpRow); studioInner.addView(topBar); studioInner.addView(studioWebView); studioContainer.addView(studioInner, FrameLayout.LayoutParams(-1, -1)); root.addView(studioContainer, FrameLayout.LayoutParams(-1, -1))
-        webView.settings.javaScriptEnabled = true; webView.settings.domStorageEnabled = true; webView.settings.databaseEnabled = true; webView.settings.mediaPlaybackRequiresUserGesture = false; webView.settings.allowFileAccess = true
-        webView.webViewClient = object : WebViewClient() { override fun onPageFinished(view: WebView?, url: String?) { super.onPageFinished(view, url); webView.postDelayed({ restoreLoginSession() }, 500) } override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { val url = request?.url.toString(); if (url.contains("accounts.google.com") || url.contains("oauth") || url.contains("signin") || url.contains("google.com")) { try { val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)); startActivity(intent) } catch (e: Exception) { view?.loadUrl(url) }; return true }; return false } }
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(msg: ConsoleMessage?): Boolean { Log.e("JSTV-JS", "${msg?.message()} - ${msg?.sourceId()}:${msg?.lineNumber()}"); return true }
-            override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
-        }
-        webView.addJavascriptInterface(JsBridge(), "Android")
-        // FIXED PART 3: OLD multiCamera DELETED, NEW single camera
-        singleCamera = RtmpCamera2(openGlView, this)
-        ytCamera = RtmpCamera2(openGlView, this) // same GL view, same camera frame, 2nd encoder only
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
-        val html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
+        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
         #p1{background:#000 !important}#p2{background:#fff !important;color:#111 !important}#p3{background:#000 !important}#p4{background:transparent !important}
@@ -579,7 +523,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         #endBtn{background:red;color:#fff}
         #liveBottomBar{display:none;position:fixed;bottom:18px;left:12px;right:12px;z-index:30;background:rgba(0,0,0,.85);border:1px solid #333;border-radius:16px;padding:20px 16px 18px;align-items:center;justify-content:space-between}
         #liveBottomBar b{font-size:15px}#liveBottomTime{font-size:16px;font-weight:bold;background:red;padding:6px 12px;border-radius:20px}
-        /* FIXED PART 3: camLoopSwitch DELETED - was Camera + Loop = 2 sources */
+        #camLoopSwitch{display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:31;background:rgba(0,0,0,.75);border:1px solid #555;border-radius:22px;padding:4px;gap:4px}
+        #camLoopSwitch button{border:0;border-radius:18px;padding:8px 14px;font-weight:bold;font-size:12px;background:#333;color:#ccc}
+        #camLoopSwitch button.on{background:#fff;color:#000}
         #introFull{display:none;position:fixed;inset:0;background:#000;z-index:95;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
         #introFull h1{font-size:36px;color:gold}#introFull p{font-size:18px;margin-top:10px}
         body.live-mode{overflow:hidden !important}
@@ -588,6 +534,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         body.live-mode #liveBadge{display:block !important;top:12px !important;left:12px !important;font-size:14px !important;padding:8px 12px !important}
         body.live-mode #liveBar{display:flex !important;top:12px !important;right:12px !important}
         body.live-mode #liveBottomBar{display:flex !important}
+        body.live-mode #camLoopSwitch{display:flex !important}
         .drag{position:fixed;z-index:25;touch-action:none;cursor:move;user-select:none}.drag.selected{outline:2px dashed gold}
         .removeX{display:none !important;position:absolute;top:-14px;right:-14px;width:34px;height:34px;background:red;color:#fff;border-radius:50%;align-items:center;justify-content:center;font-size:18px;font-weight:bold;z-index:999;pointer-events:auto;touch-action:none;box-shadow:0 0 0 2px #fff}
         .drag.selected .removeX{display:flex !important}
@@ -608,7 +555,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         <div id="p1" class="page show"><div class="logo" onclick="devTap()">JSTV</div><h1 style="text-align:center">JSTV</h1><p style="text-align:center;color:#aaa">Jehovah Shalom TV<br>Broadcast Studio</p><button class="btn" onclick="goToPermissions()">START</button></div>
         <div id="p2" class="page"><div style="text-align:center;padding:20px 10px 10px"><div style="width:64px;height:64px;background:gold;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000;font-size:18px">JSTV</div><h2 style="font-size:22px;color:#111">Please grant the following<br>permission to use JSTV app.</h2></div><div class="jstvRow"><div class="jstvIcon">📷</div><div><b style="color:#111">1. Camera (Required)</b><p style="color:#666;font-size:13px">Permission required for live streaming.</p></div></div><div class="jstvRow"><div class="jstvIcon">🎤</div><div><b style="color:#111">2. Microphone (Required)</b><p style="color:#666;font-size:13px">Permission required for voice recording.</p></div></div><div class="jstvRow"><div class="jstvIcon">🔔</div><div><b style="color:#111">3. Notifications</b><p style="color:#666;font-size:13px">Permission required for Live Streaming info.</p></div></div><div style="padding:20px 0"><button class="btn" style="background:#111;color:#fff" onclick="requestJstvPermissions()">OK</button></div></div>
         <div id="p3" class="page"><div style="text-align:center"><div onclick="devTap()" style="width:56px;height:56px;background:gold;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#000">JSTV</div><h1>JSTV Live Studio</h1></div><input id="authName" placeholder="Your Name (for Sign Up)"><input id="authEmail" placeholder="Email - e.g. you@gmail.com"><div style="display:flex;gap:6px"><input id="authPass" type="password" placeholder="Password - 6+ characters" style="flex:1"><button class="smallBtn" style="background:#333;color:#fff" onclick="togglePass()">👁</button></div><button class="btn btn-green" onclick="emailAuth('signup')">Sign Up with Email</button><button class="btn btn-blue" onclick="emailAuth('signin')">Sign In with Email</button><button class="linkBtn" onclick="forgotPassword()">Forgot Password? Send Reset Link</button><p id="loginStatus" style="color:#aaa;text-align:center">Not signed in - Login required</p><button class="btn btn-blue" onclick="enterStudio()">Enter Studio</button></div>
-        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE 00:00</div><div id="liveBar"><button id="pauseBtn" onclick="togglePauseLive()" style="background:#FFD700;color:#000">⏸ PAUSE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="pauseBanner" style="display:none;position:fixed;top:50px;left:50%;transform:translateX(-50%);background:#FFD700;color:#000;padding:10px 18px;border-radius:20px;font-weight:bold;z-index:35">⏸ PAUSED - Tap ▶ RESUME</div><div id="liveBottomBar"><b>● LIVE - JSTV</b><span id="liveBottomTime">00:00</span><b id="liveBottomDest">Facebook • YouTube</b></div>
+        <div id="p4" class="page" style="padding:0"><div id="liveBadge">● LIVE 00:00</div><div id="camLoopSwitch"><button id="btnCamMode" class="on" onclick="setLiveMode('camera')">📷 Camera</button><button id="btnLoopMode" onclick="setLiveMode('loop')">🔁 Loop</button></div><div id="liveBar"><button id="pauseBtn" onclick="togglePauseLive()" style="background:#FFD700;color:#000">⏸ PAUSE</button><button id="fileLiveBtn" onclick="switchToFileLive()" style="background:#fff;color:#000">📁 FILE</button><button id="endBtn" onclick="endLive()">END ✕</button></div><div id="pauseBanner" style="display:none;position:fixed;top:50px;left:50%;transform:translateX(-50%);background:#FFD700;color:#000;padding:10px 18px;border-radius:20px;font-weight:bold;z-index:35">⏸ PAUSED - Tap ▶ RESUME</div><div id="liveBottomBar"><b>● LIVE - JSTV</b><span id="liveBottomTime">00:00</span><b id="liveBottomDest">Facebook • YouTube</b></div>
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:86px;left:16px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px"><span class="removeX" data-remove="ovLogo">✕</span><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
         <div id="ovTitle" class="drag" style="display:none;top:170px;left:16px;background:rgba(0,0,0,.75);border-left:4px solid gold;padding:10px 14px;border-radius:8px"><span class="removeX" data-remove="ovTitle">✕</span><b id="ovTitleText" contenteditable="true" style="font-size:18px">Mtume Kevin Liyayi</b><br><span id="ovTitleSub" contenteditable="true" style="color:gold;font-size:13px">Jehovah Shalom TV</span></div>
@@ -701,21 +648,21 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function startLiveTimer(){liveSecs=0;clearInterval(liveTimerInt);liveTimerInt=setInterval(function(){liveSecs++;let t=fmtTime(liveSecs);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+t;let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText=t},1000)}
         function stopLiveTimer(){clearInterval(liveTimerInt)}
         function enterLiveMode(){document.body.classList.add('live-mode');document.getElementById('studioPage').style.display='none';document.getElementById('studioPicker').style.display='none';document.getElementById('ovSaver').style.display='none';syncOverlay();deselectAllOv()}
-        function exitLiveMode(){document.body.classList.remove('live-mode');document.getElementById('liveBadge').style.display='none';document.getElementById('liveBottomBar').style.display='none';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';setLiveMode('camera');deselectAllOv()}
+        function exitLiveMode(){document.body.classList.remove('live-mode');document.getElementById('liveBadge').style.display='none';document.getElementById('liveBottomBar').style.display='none';document.getElementById('camLoopSwitch').style.display='none';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';setLiveMode('camera');deselectAllOv()}
         function openIntroPage(){document.getElementById('introPage').style.display='block'}
         function loadIntroFile(inp){let f=inp.files[0];if(!f)return;introUrl=URL.createObjectURL(f);introIsVideo=f.type.startsWith('video');alert('Intro file added')}
         function saveIntroAndContinue(){introEnabled=document.getElementById('introEnabled').checked;document.getElementById('introPage').style.display='none';openOneStudio()}
         function skipIntro(){introEnabled=false;document.getElementById('introPage').style.display='none';openOneStudio()}
         function playIntroThen(cb){if(!introEnabled){cb();return}let full=document.getElementById('introFull');document.getElementById('introFullTitle').innerText=document.getElementById('introTitle').value||'JSTV LIVE';document.getElementById('introFullSub').innerText=document.getElementById('introSub').value||'Jehovah Shalom - The Lord is Peace';let v=document.getElementById('introFullVideo');let im=document.getElementById('introFullImg');v.style.display='none';im.style.display='none';if(introUrl){if(introIsVideo){v.src=introUrl;v.style.display='block';v.play()}else{im.src=introUrl;im.style.display='block'}}full.style.display='flex';setTimeout(function(){full.style.display='none';try{v.pause()}catch(e){}cb()},5000)}
         function showLoopFile(){let vid=document.getElementById('ovVideo');let img=document.getElementById('ovImage');if(!loopUrl)return;if(loopIsVideo){vid.src=loopUrl;vid.style.display='block';img.style.display='none';vid.play()}else{img.src=loopUrl;img.style.display='block';vid.style.display='none'}document.getElementById('ovFileText').innerText='Loop File';document.getElementById('ovFile').style.display='block'}
-        function setLiveMode(mode){currentLiveMode='camera';document.getElementById('ovFile').style.display='none';let b=document.getElementById('liveBadge');if(b&&isLive)b.innerText='● LIVE '+fmtTime(liveSecs)}
+        function setLiveMode(mode){currentLiveMode=mode;document.getElementById('btnCamMode').classList.toggle('on',mode==='camera');document.getElementById('btnLoopMode').classList.toggle('on',mode==='loop');if(mode==='loop'){if(!loopUrl){alert('No Loop file yet - Go to STUDIO > Loop File');setLiveMode('camera');return}document.body.classList.add('loopMode');showLoopFile();let b=document.getElementById('liveBadge');if(b&&isLive)b.innerText='● LIVE '+fmtTime(liveSecs)+' • LOOP'}else{document.body.classList.remove('loopMode');document.getElementById('ovFile').style.display='none';let b=document.getElementById('liveBadge');if(b&&isLive)b.innerText='● LIVE '+fmtTime(liveSecs)}}
         function loadLoopFile(inp){let f=inp.files[0];if(!f)return;loopUrl=URL.createObjectURL(f);loopIsVideo=f.type.startsWith('video');document.getElementById('loopChosenLabel').innerText='Loop: '+f.name;document.getElementById('previewLoopBtn').style.display='block';showLoopFile();alert('Loop file saved')}
         function previewLoop(){if(!loopUrl){alert('Upload Loop file first');return}showLoopFile()}
         try{document.querySelectorAll('.drag').forEach(el=>{let sx=0,sy=0,ox=0,oy=0,dragging=false;el.addEventListener('touchstart',e=>{let t=e.target;if(t&&t.classList&&t.classList.contains('removeX')){return}if(t&&t.closest&&t.closest('.removeX')){return}selectOv(el.id);dragging=true;let touch=e.touches[0];sx=touch.clientX;sy=touch.clientY;ox=el.offsetLeft;oy=el.offsetTop},{passive:true});el.addEventListener('touchmove',e=>{if(!dragging)return;let touch=e.touches[0];el.style.left=(ox+touch.clientX-sx)+'px';el.style.top=(oy+touch.clientY-sy)+'px';el.style.bottom='auto';el.style.transform='none'},{passive:true});el.addEventListener('touchend',()=>{dragging=false})})}catch(e){}
         let isLive=false,liveStartTime=0,liveDests=[];let isPaused=false;
         function togglePauseLive(){if(!isLive){alert('Start LIVE first');return}if(!isPaused){isPaused=true;document.getElementById('pauseBtn').innerText='RESUME';document.getElementById('pauseBanner').style.display='block';let s=document.getElementById('ovSaver');s.style.display='flex';document.getElementById('ovSaverTitle').innerText='PAUSED - BE RIGHT BACK';document.getElementById('ovSaverSub').innerText='Jehovah Shalom TV - Please wait';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs)+' • PAUSED';if(window.Android)Android.pauseLive();alert('PAUSED - Tap RESUME - Live does NOT end.')}else{resumeLive()}}
         function resumeLive(){isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs);if(window.Android)Android.resumeLive();alert('RESUMED')}
-        function switchToFileLive(){alert('File mode removed - Single Camera only')}
+        function switchToFileLive(){if(!isLive){alert('Start LIVE first');return}if(currentLiveMode==='loop'){setLiveMode('camera');document.getElementById('fileLiveBtn').innerText='FILE';alert('Back to CAMERA - Still LIVE')}else{if(!loopUrl){alert('No File yet - Go to STUDIO > LOOP FILE > Upload first');return}setLiveMode('loop');document.getElementById('fileLiveBtn').innerText='CAMERA';alert('Now showing FILE - Still LIVE.')}}
         function tapPlatform(which){alert('Comments: Open Facebook / YouTube app to see real comments.');if(window.Android)Android.openPlatformStudio(which)}
         function setTick(which,checked){var w=(which==='fb'||which==='facebook')?'fb':'yt';platformTicked[w]=!!checked;safeSet('jstv_tick_fb',platformTicked.fb?'1':'0');safeSet('jstv_tick_yt',platformTicked.yt?'1':'0');refreshPlatformUI();syncTickBoxes()}
         function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}}
@@ -730,16 +677,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         function onJstvFbRemoved(){platformAdded.fb=false;document.getElementById('fbJstvState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbJstvState').style.color='#aaa'}
         function onJstvYtRemoved(){platformAdded.yt=false;document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa'}
         function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt){alert('Tick Facebook or YouTube box first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google');return}document.getElementById('studioPicker').style.display='none';playIntroThen(function(){doStartLiveJstv()})}
-        function doStartLiveJstv(){let dests=[];if(platformTicked.fb)dests.push('Facebook');if(platformTicked.yt)dests.push('YouTube');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='STARTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt)}
-        function onJstvConnecting(){}
+        function doStartLiveJstv(){let dests=[];if(platformTicked.fb)dests.push('Facebook');if(platformTicked.yt)dests.push('YouTube');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt)}
+        function showConnecting(){document.getElementById('mainBtn').innerText='CONNECTING...'}
+        function onJstvConnecting(){showConnecting()}
         function onJstvConnected(){document.getElementById('mainBtn').innerText='LIVE - CONNECTED'}
         function onRealLive(){isLive=true;enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';document.getElementById('liveBottomDest').innerText=liveDests.join(' • ');startLiveTimer()}
-        function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
+        function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){onRealFailed()}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
-        function endLive(){if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
+        function endLive(){if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
-        function devRefreshHistory(){let h=[];try{h=JSON.parse(safeGet("jstv_history")||"[]")}catch(e){}let el=document.getElementById("devHistoryList");el.innerHTML=h.length?h.map(x=>"<div class=card><b>"+escHtml(x.date)+"</b><br>"+escHtml(x.dests)+" - "+x.mins+" min</div>").join(""):"<p>No lives yet</p>"}
+        function renderHistory(){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}let el=document.getElementById('historyListQuick');if(!el)return;if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet on this phone.</p>';return}el.innerHTML=h.map(x=>'<div class="card"><b>'+escHtml(x.date)+'</b><br>'+escHtml(x.dests)+'<br>'+x.mins+' min (This phone only)</div>').join('')}
         function openQuick(){renderHistory();document.getElementById('quickPanel').style.display='block'}
         function openStudio(){updateOnScreenList();document.getElementById('studioPage').style.display='block'}
         let curWidgetTab='title',curWidgetStyle='big';const widgetStyles={title:[['big','Big Title'],['elegant','Elegant Title'],['sliding','A Sliding Title'],['movie','A MOVIE TITLE'],['vlog','VLOG'],['shaking','Shaking Titles'],['flowing','A Flowing Title']],saver:[['thanks','THANKS FOR WATCHING'],['back','BE RIGHT BACK'],['soon','COMING BACK SOON']],clock:[['clock','Clock'],['timer','Timer']],social:[['yt','JSTV Live Studio'],['fb','JSTV Live Studio']],caption:[['lower','Lower Third'],['highlight','Highlighted Caption']],sticker:[['subscribe','Subscribe!'],['omg','OMG!'],['sold','Sold Out']],location:[['live','Mombasa • LIVE'],['church','Jehovah Shalom TV']]};
@@ -753,10 +701,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         """.trimIndent()
         webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
     }
-    // FIXED PART 3: multiCamera -> singleCamera in lifecycle
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (singleCamera?.isOnPreview == true) singleCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (singleCamera?.isOnPreview == true) singleCamera?.stopPreview() } catch (e: Exception) {} }
-    override fun onDestroy() { super.onDestroy(); try { singleCamera?.stopStream() } catch (e: Exception) {}; try { ytCamera?.stopStream() } catch (e: Exception) {}; try { if (singleCamera?.isOnPreview == true) singleCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onDestroy() { super.onDestroy(); try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}; try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
