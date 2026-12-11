@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
-    private val mainHandler = Handler(Looper.getMainLooper()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var jstvTimeoutRunnable: Runnable? = null
     private var jstvFbDone = false
     private var jstvYtDone = false
