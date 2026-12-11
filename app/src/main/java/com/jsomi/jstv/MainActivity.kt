@@ -45,8 +45,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper()
     private var jstvTimeoutRunnable: Runnable? = null
     private var jstvFbDone = false
     private var jstvYtDone = false
@@ -224,18 +223,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { val cam = multiCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun startCameraPreview() {
-        try {
-            if (!hasPermissions()) return; val cam = multiCamera ?: return; if (cam.isStreaming) return; if (cam.isOnPreview) return
-            openGlView.visibility = View.VISIBLE
-            if (!isEncoderPrepared) {
-                if (!cam.prepareAudio()) { Log.e("JSTV_STREAM", "prepareAudio failed"); return }
-                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, CameraHelper.getCameraOrientation(this))) { Log.e("JSTV_STREAM", "prepareVideo 1280x720 failed"); return }
-                isEncoderPrepared = true
-            }
-            cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
-        } catch (e: Exception) { Log.e("JSTV_STREAM", "startCameraPreview failed: ${e.message}"); openGlView.postDelayed({ startCameraPreview() }, 500) }
-    }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
@@ -321,7 +308,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try {
             if (!hasPermissions()) return
             if (multiCamera == null) {
-                multiCamera = MultiCamera2(openGlView, arrayOf(this, this), null)
+                multiCamera = MultiCamera2(openGlView, arrayOf(this, this), null, null, null)
             }
             val cam = multiCamera ?: return
             if (cam.isStreaming) return
