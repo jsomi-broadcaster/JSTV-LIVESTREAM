@@ -335,17 +335,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (fbJstvUrl.isBlank() && ytJstvUrl.isBlank()) { pendingLive = false; safeJs("onRealFailed();"); return }
         startRealStreamJstv()
     }
-    private fun startRealStreamJstv() {
-        if (!pendingLive) return
-        val cam = multiCamera ?: run { pendingLive = false; safeJs("onRealFailed();"); return }
-        val fbUrl = if (wantFb) fbJstvUrl else ""
-        val ytUrl = if (wantYt) ytJstvUrl else ""
-        if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return }
-        jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-        if (fbUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") } }
-        if (ytUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") } }
-        val r = Runnable { if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}; try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}; safeJs("onRealFailed();") } }
-        jstvTimeoutRunnable = r; mainHandler.postDelayed(r, 20000)
+        private fun startRealStreamJstv() {
+        runOnUiThread {
+            if (!pendingLive) return@runOnUiThread
+            val cam = multiCamera ?: run { pendingLive = false; safeJs("onRealFailed();"); return@runOnUiThread }
+            if (!hasPermissions()) { pendingLive = false; Toast.makeText(this, "Camera/Mic permission required", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@runOnUiThread }
+            if (!isEncoderPrepared) { val audioOk = cam.prepareAudio(); val videoOk = cam.prepareVideo(1280, 720, 30, 1500 * 1024, CameraHelper.getCameraOrientation(this)); if (!audioOk || !videoOk) { pendingLive = false; Toast.makeText(this, "Encoder init failed", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@runOnUiThread }; isEncoderPrepared = true }
+            val fbUrl = if (wantFb) fbJstvUrl else ""
+            val ytUrl = if (wantYt) ytJstvUrl else ""
+            if (fbUrl.isBlank() && ytUrl.isBlank()) { pendingLive = false; Toast.makeText(this, "No DIRECT URL - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@runOnUiThread }
+            Log.e("JSTV_STREAM", "START fb=[$fbUrl] yt=[$ytUrl]")
+            jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            if (fbUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 0, fbUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "FB start failed: ${e.message}") } }
+            if (ytUrl.isNotBlank()) { try { cam.startStream(MultiType.RTMP, 1, ytUrl) } catch (e: Exception) { Log.e("JSTV_STREAM", "YT start failed: ${e.message}") } }
+            val r = Runnable { if (pendingLive && !fbConnected && !ytConnected) { pendingLive = false; try { cam.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}; try { cam.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}; safeJs("onRealFailed();") } }
+            jstvTimeoutRunnable = r; mainHandler.postDelayed(r, 20000)
+        }
     }
     private fun stopRealStream() {
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
