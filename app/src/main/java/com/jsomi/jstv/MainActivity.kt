@@ -269,14 +269,77 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-    private fun createFbLiveJstv(onReady: () -> Unit) {
-        val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
-        httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
-            val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
-            val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
-            Log.e("JSTV_STREAM", "FB live_videos: $body")
-            if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); fbJstvUrl = ""; onReady(); return@httpPost }
-            fbJstvUrl = url; onReady()
+        private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
+        if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
+        wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""
+        if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
+        if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
+        if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
+        if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Login with YOUR Page", Toast.LENGTH_LONG).show(); return }
+        if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - Login with YOUR Google", Toast.LENGTH_LONG).show(); return }
+
+        pendingLive = true
+        runOnUiThread { try { webView.evaluateJavascript("onJstvConnecting();", null) } catch (e: Exception) {} }
+
+        // 1. Facebook first, if wanted
+        if (wantFb) {
+            createFbLiveJstv {
+                fbConnected = fbJstvUrl.isNotEmpty()
+                // 2. Then YouTube, if wanted
+                if (wantYt) {
+                    createYtLiveJstv {
+                        ytConnected = ytJstvUrl.isNotEmpty()
+                        startRealStream()
+                    }
+                } else {
+                    startRealStream()
+                }
+            }
+        } else if (wantYt) {
+            // Only YouTube
+            createYtLiveJstv {
+                ytConnected = ytJstvUrl.isNotEmpty()
+                startRealStream()
+            }
+        }
+    }
+
+    private fun startRealStream() {
+        runOnUiThread {
+            try {
+                pendingLive = false
+                // Pick first real URL we got - FB first, else YT
+                val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
+                if (url.isEmpty()) {
+                    Toast.makeText(this, "No live URL - Facebook / YouTube rejected", Toast.LENGTH_LONG).show()
+                    try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+                    return@runOnUiThread
+                }
+                // Make sure camera preview is ready first
+                startCameraPreview()
+                // Give preview 500ms then start real RTMP stream
+                mainHandler.postDelayed({
+                    try {
+                        val cam = multiCamera
+                        if (cam == null) {
+                            Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
+                            return@postDelayed
+                        }
+                        if (cam.isStreaming) return@postDelayed
+                        isLive = true
+                        cam.startStream(url)
+                        Log.e("JSTV_STREAM", "Started real stream to: $url")
+                        try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (e: Exception) {}
+                        Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Log.e("JSTV_STREAM", "startRealStream failed: $e")
+                        isLive = false
+                        Toast.makeText(this, "Start stream failed: $e", Toast.LENGTH_LONG).show()
+                    }
+                }, 500)
+            } catch (e: Exception) {
+                Log.e("JSTV_STREAM", "startRealStream outer failed: $e")
+            }
         }
     }
     fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
