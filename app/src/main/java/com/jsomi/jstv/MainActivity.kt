@@ -353,10 +353,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
 }
-
 private fun startRealStream() {
     runOnUiThread {
         try {
+            if (isFinishing || isDestroyed) { pendingLive = false; return@runOnUiThread }
             val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
             if (url.isEmpty()) {
                 pendingLive = false
@@ -367,37 +367,45 @@ private fun startRealStream() {
             val cam = rtmpCamera
             if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             if (cam.isStreaming) { pendingLive = false; return@runOnUiThread }
-            if (!cam.isOnPreview) { pendingLive = false; Toast.makeText(this, "Wait for camera preview, try again", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            // NO startCameraPreview() here, NO postDelayed - preview is already running
+            if (!cam.isOnPreview) {
+                pendingLive = true
+                startCameraPreview()
+                openGlView.postDelayed({ if (pendingLive && !isLive) startRealStream() }, 1000)
+                return@runOnUiThread
+            }
             try {
+                cam.startStream(url)
                 isLive = true
                 pendingLive = false
-                cam.startStream(url)
                 Log.e("JSTV_STREAM", "Started real stream to: $url")
                 try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (t: Throwable) {}
                 Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
             } catch (t: Throwable) {
                 Log.e("JSTV_STREAM", "startRealStream failed: $t")
                 isLive = false; pendingLive = false
+                isEncoderPrepared = false
                 Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
             }
         } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startRealStream outer failed: $t") }
     }
 }
+
             private fun stopRealStream() {
-        try {
-            pendingLive = false
-            isLive = false
-            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-            runOnUiThread {
-                try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
-            }
-        } catch (e: Exception) {
-            Log.e("JSTV_STREAM", "stopRealStream failed: $e")
+    try {
+        pendingLive = false
+        isLive = false
+        try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        isEncoderPrepared = false
+        isStartingPreview = false
+        runOnUiThread {
+            try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+            try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
         }
+    } catch (e: Exception) {
+        Log.e("JSTV_STREAM", "stopRealStream failed: $e")
     }
+}
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
