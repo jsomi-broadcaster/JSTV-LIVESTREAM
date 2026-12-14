@@ -29,8 +29,8 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.library.generic.Camera2
-import com.pedro.library.view.OpenGlView
+import com.pedro.rtplibrary.rtmp.RtmpCamera2
+import com.pedro.rtplibrary.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
