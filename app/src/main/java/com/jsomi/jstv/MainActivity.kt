@@ -309,7 +309,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try {
             if (!hasPermissions()) return
              if (multiCamera == null) {
-                multiCamera = MultiCamera2(openGlView, this)
+                multiCamera = MultiCamera2(openGlView, arrayOf(this), arrayOf(this), arrayOf(this), arrayOf(this))
             }
             val cam = multiCamera ?: return
             if (cam.isStreaming) return
@@ -470,7 +470,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiCamera = MultiCamera2(private, this)
+        multiCamera = MultiCamera2(openGlView, arrayOf(this), arrayOf(this), arrayOf(this), arrayOf(this))
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
