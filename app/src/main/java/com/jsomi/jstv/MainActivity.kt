@@ -361,43 +361,39 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun startRealStream() {
-        runOnUiThread {
-            try {
-                pendingLive = false
-                // Pick first real URL we got - FB first, else YT
-                val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
-                if (url.isEmpty()) {
-                    Toast.makeText(this, "No live URL - Facebook / YouTube rejected", Toast.LENGTH_LONG).show()
-                    try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
-                    return@runOnUiThread
-                }
-                // Make sure camera preview is ready first
-                startCameraPreview()
-                // Give preview 500ms then start real RTMP stream
-                mainHandler.postDelayed({
-                    try {
-                        val cam = multiCamera
-                        if (cam == null) {
-                            Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
-                            return@postDelayed
-                        }
-                        if (cam.isStreaming) return@postDelayed
-                        isLive = true
-                        cam.startStream(url)
-                        Log.e("JSTV_STREAM", "Started real stream to: $url")
-                        try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (e: Exception) {}
-                        Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Log.e("JSTV_STREAM", "startRealStream failed: $e")
-                        isLive = false
-                        Toast.makeText(this, "Start stream failed: $e", Toast.LENGTH_LONG).show()
-                    }
-                }, 500)
-            } catch (e: Exception) {
-                Log.e("JSTV_STREAM", "startRealStream outer failed: $e")
+    runOnUiThread {
+        try {
+            pendingLive = false
+            val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
+            if (url.isEmpty()) {
+                Toast.makeText(this, "No live URL - Facebook / YouTube rejected", Toast.LENGTH_LONG).show()
+                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+                return@runOnUiThread
             }
+            // DO NOT restart preview here - it is already running from the video you sent
+            val cam = multiCamera
+            if (cam == null) { Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            if (cam.isStreaming) return@runOnUiThread
+            if (!cam.isOnPreview) {
+                Toast.makeText(this, "Wait for camera preview, try again", Toast.LENGTH_LONG).show()
+                return@runOnUiThread
+            }
+            try {
+                isLive = true
+                cam.startStream(url)
+                Log.e("JSTV_STREAM", "Started real stream to: $url")
+                try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (e: Exception) {}
+                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                Log.e("JSTV_STREAM", "startRealStream failed: $t")
+                isLive = false
+                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+            }
+        } catch (t: Throwable) {
+            Log.e("JSTV_STREAM", "startRealStream outer failed: $t")
         }
     }
+}
             private fun stopRealStream() {
         try {
             pendingLive = false
