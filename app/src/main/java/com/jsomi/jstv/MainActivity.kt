@@ -44,7 +44,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
-    private var previewStarted = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var jstvTimeoutRunnable: Runnable? = null
     private var jstvFbDone = false
@@ -158,6 +157,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         override fun onAuthSuccess() {}
     }
 
+    // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
         if (!pendingLive || isLive) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-    private fun createFbLiveJstv(onReady: () -> Unit) {
+        private fun createFbLiveJstv(onReady: () -> Unit) {
         val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
         httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
@@ -278,6 +278,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             fbJstvUrl = url; onReady()
         }
     }
+
+    
     fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
     fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
     private fun createYtLiveJstv(onReady: () -> Unit) {
@@ -302,113 +304,100 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-    private fun startCameraPreview() { tryInitRtmp() }
-    private fun tryInitRtmp() {
+                private fun startCameraPreview() {
+        if (isStartingPreview) return
         try {
-            if (rtmpCamera == null) { rtmpCamera = RtmpCamera2(openGlView, this) }
-            restartPreview()
-        } catch (e: Exception) { Log.e("JSTV_STREAM", "tryInitRtmp failed: $e") }
-    }
-    private fun restartPreview() {
-        try {
-            if (rtmpCamera == null) { previewStarted = false; tryInitRtmp(); return }
-            if (isLive) return
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-            previewStarted = false
-            val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val rot = if (isLand) 0 else 90
-            rtmpCamera?.prepareVideo(1280, 720, 30, 2500 * 1024, 2, rot)
-            rtmpCamera?.prepareAudio()
-            rtmpCamera?.startPreview()
-            previewStarted = true
-        } catch (e: Exception) { previewStarted = false }
-    }
-    private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
-        if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
-        if (!wantFbP && !wantYtP) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
-        if (!hasPermissions()) { Toast.makeText(this, "Allow Camera + Mic first", Toast.LENGTH_LONG).show(); return }
-        if (wantFbP) {
-            if (fbPageToken.isEmpty()) fbPageToken = prefs().getString("fb_page_token", "") ?: ""
-            if (fbPageId.isEmpty()) fbPageId = prefs().getString("fb_page_id", "") ?: ""
-            if (fbPageToken.isEmpty() || fbPageId.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - Page missing", Toast.LENGTH_LONG).show(); return }
-        }
-        if (wantYtP) {
-            if (ytAccessToken.isEmpty()) ytAccessToken = prefs().getString("yt_token", "") ?: ""
-            if (ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first", Toast.LENGTH_LONG).show(); return }
-        }
-        wantFb = wantFbP; wantYt = wantYtP
-        fbConnected = false; ytConnected = false
-        fbJstvUrl = ""; ytJstvUrl = ""
-        pendingLive = true
-        openGlView.postDelayed({
-            if (pendingLive && !isLive) {
-                pendingLive = false
-                runOnUiThread {
-                    Toast.makeText(this, "Facebook/YouTube took too long - try again", Toast.LENGTH_LONG).show()
-                    try { webView.evaluateJavascript("onJstvStopped();", null) } catch (t: Throwable) {}
-                }
+            if (!hasPermissions()) return
+             if (rtmpCamera == null) {
+              rtmpCamera = RtmpCamera2(openGlView, this)
             }
-        }, 15000)
-        runOnUiThread { try { webView.evaluateJavascript("onJstvConnecting();", null) } catch (t: Throwable) {} }
-        try {
-            if (wantFb) {
-                createFbLiveJstv {
-                    if (fbJstvUrl.isEmpty() && wantYt) { runOnUiThread { Toast.makeText(this, "Facebook failed - going live to YouTube only", Toast.LENGTH_LONG).show() } }
-                    if (wantYt) { createYtLiveJstv { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } }
+            val cam = rtmpCamera ?: return
+            if (cam.isStreaming) return
+            if (cam.isOnPreview) return
+            isStartingPreview = true
+            openGlView.visibility = View.VISIBLE
+            if (!isEncoderPrepared) {
+                if (!cam.prepareAudio()) { Log.e("JSTV_STREAM", "prepareAudio failed"); isStartingPreview = false; return }
+                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, CameraHelper.getCameraOrientation(this))) { Log.e("JSTV_STREAM", "prepareVideo 1280x720 failed"); isStartingPreview = false; return }
+                isEncoderPrepared = true
+            }
+            cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
+            isStartingPreview = false
+        } catch (t: Throwable) { Log.e("JSTV_STREAM", "startCameraPreview failed: $t"); isStartingPreview = false; if (!pendingLive && !isLive) openGlView.postDelayed({ startCameraPreview() }, 1000) }
+    }
+        private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
+    if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
+    wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""
+    if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
+    if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
+    if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
+    if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first", Toast.LENGTH_LONG).show(); return }
+    if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first", Toast.LENGTH_LONG).show(); return }
+
+    pendingLive = true
+    runOnUiThread { try { webView.evaluateJavascript("onJstvConnecting();", null) } catch (t: Throwable) {} }
+
+    try {
+        if (wantFb) {
+            createFbLiveJstv {
+                try {
+                    fbConnected = fbJstvUrl.isNotEmpty()
+                    if (wantYt) { createYtLiveJstv { try { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } catch (t: Throwable) { pendingLive = false } } }
                     else { startRealStream() }
-                }
-            } else if (wantYt) {
-                createYtLiveJstv { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() }
+                } catch (t: Throwable) { pendingLive = false }
             }
-        } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
-    }
-    private fun startRealStream() {
-        runOnUiThread {
+        } else if (wantYt) {
+            createYtLiveJstv {
+                try { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "YT callback crash: $t") }
+            }
+        }
+    } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
+}
+
+private fun startRealStream() {
+    runOnUiThread {
+        try {
+            val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
+            if (url.isEmpty()) {
+                pendingLive = false
+                Toast.makeText(this, "No live URL - Facebook / YouTube rejected", Toast.LENGTH_LONG).show()
+                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (t: Throwable) {}
+                return@runOnUiThread
+            }
+            val cam = rtmpCamera
+            if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            if (cam.isStreaming) { pendingLive = false; return@runOnUiThread }
+            if (!cam.isOnPreview) { pendingLive = false; Toast.makeText(this, "Wait for camera preview, try again", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            // NO startCameraPreview() here, NO postDelayed - preview is already running
             try {
-                if (!previewStarted) tryInitRtmp()
-                val cam = rtmpCamera
-                if (cam == null) { Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
-                if (url.isEmpty()) { pendingLive = false; Toast.makeText(this, "No live URL", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                if (!cam.isStreaming) cam.startStream(url)
-                isLive = true; pendingLive = false
-                Toast.makeText(this, "CONNECTING REAL RTMP...", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) { Toast.makeText(this, "Stream failed: ${e.message}", Toast.LENGTH_LONG).show() }
+                isLive = true
+                pendingLive = false
+                cam.startStream(url)
+                Log.e("JSTV_STREAM", "Started real stream to: $url")
+                try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (t: Throwable) {}
+                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                Log.e("JSTV_STREAM", "startRealStream failed: $t")
+                isLive = false; pendingLive = false
+                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+            }
+        } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startRealStream outer failed: $t") }
+    }
+}
+            private fun stopRealStream() {
+        try {
+            pendingLive = false
+            isLive = false
+            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+            runOnUiThread {
+                try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+            }
+        } catch (e: Exception) {
+            Log.e("JSTV_STREAM", "stopRealStream failed: $e")
         }
     }
-    private fun stopRealStream() {
-        try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
-        isLive = false
-        pendingLive = false
-        openGlView.postDelayed({ restartPreview() }, 500)
-    }
-    inner class JsBridge {
-        @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
-        @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
-        @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
-        @JavascriptInterface fun forgotPassword(email: String) { runOnUiThread { doForgotPassword(email) } }
-        @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
-        @JavascriptInterface fun onPageChanged(page: String) {}
-        @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg) } }
-        @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
-        @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
-        @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
-        @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
-        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } }
-        @JavascriptInterface fun jstvLoginFb() { runOnUiThread { loginFacebookJstv() } }
-        @JavascriptInterface fun jstvLoginYt() { runOnUiThread { loginYouTubeJstv() } }
-        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { startJstvLive(fb, yt) } }
-        @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
-        @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
-        @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
-        @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
-    }
-    private fun stopRealStream() {
-    try { if (isLive) rtmpCamera?.stopStream() } catch (e: Exception) {}
-    isLive = false
-    pendingLive = false
-    openGlView.postDelayed({ restartPreview() }, 500)
-}
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
