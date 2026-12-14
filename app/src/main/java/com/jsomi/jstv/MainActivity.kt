@@ -29,8 +29,8 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.rtplibrary.rtmp.RtmpCamera2
-import com.pedro.rtplibrary.view.OpenGlView
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
@@ -39,8 +39,8 @@ import java.net.URLEncoder
 
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
-    private lateinit var openGlView: OpenGlVie
-    private var multiCamera: Camera2? = null
+    private lateinit var openGlView: OpenGlView
+    private var multiCamera: RtmpCamera2? = null
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
