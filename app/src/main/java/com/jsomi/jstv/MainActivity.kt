@@ -29,8 +29,7 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.library.multiple.MultiCamera2
-import com.pedro.library.multiple.MultiType
+import com.pedro.library.generic.Camera2
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
@@ -40,8 +39,8 @@ import java.net.URLEncoder
 
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
-    private lateinit var openGlView: OpenGlView
-    private var multiCamera: MultiCamera2? = null
+    private lateinit var openGlView: OpenGlVie
+    private var multiCamera: Camera2? = null
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
@@ -309,8 +308,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (isStartingPreview) return
         try {
             if (!hasPermissions()) return
-            if (multiCamera == null) {
-                multiCamera = MultiCamera2(openGlView, arrayOf(this, this), null, null, null)
+             if (multiCamera == null) {
+                 multiCamera = Camera2(openGlView, this)
             }
             val cam = multiCamera ?: return
             if (cam.isStreaming) return
@@ -471,7 +470,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiCamera = MultiCamera2(openGlView, arrayOf(this, secondChecker), null, null, null)
+        multiCamera = Camera2(openGlView, this)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -681,6 +680,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
     override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
-    override fun onDestroy() { super.onDestroy(); try { multiCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {}; try { multiCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {}; try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onDestroy() {
+    super.onDestroy()
+    try { multiCamera?.stopStream() } catch (e: Exception) {}
+    try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
+}
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
