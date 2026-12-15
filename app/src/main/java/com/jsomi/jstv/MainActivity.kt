@@ -268,37 +268,120 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-        private fun createFbLiveJstv(onReady: () -> Unit) {
-        val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
-        httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
-            val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
-            val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
-            Log.e("JSTV_STREAM", "FB live_videos: $body")
-            if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); fbJstvUrl = ""; onReady(); return@httpPost }
-            fbJstvUrl = url; onReady()
-        }
-    }
 
     
     fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
-    fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
-    private fun createYtLiveJstv(onReady: () -> Unit) {
-        val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-        val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
-        httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
-            val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-            if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-            val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
-            httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
-                val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
-                if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-                val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
-                if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-                ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
-                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
+ fun logoutFacebook() {
+    fbUserToken = ""
+    fbPageId = ""
+    fbPageToken = ""
+    prefs().edit()
+        .remove("fb_user_token")
+        .remove("fb_page_id")
+        .remove("fb_page_token")
+        .remove("fb_page_name")
+        .apply()
+
+    clearWebCookies()
+    webView.evaluateJavascript("onJstvFbRemoved();", null)
+    Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
+}
+
+fun logoutYouTube() {
+    ytAccessToken = ""
+    prefs().edit().remove("yt_token").apply()
+
+    clearWebCookies()
+    webView.evaluateJavascript("onJstvYtRemoved();", null)
+    Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
+}
+
+private fun clearWebCookies() {
+    val cm = android.webkit.CookieManager.getInstance()
+    cm.removeAllCookies(null)
+    cm.flush()
+}
+
+private fun createYtLiveJstv(onReady: () -> Unit) {
+    // Buffer 15 seconds into the future so YouTube doesn't reject a past timestamp
+    val futureTime = java.util.Date(System.currentTimeMillis() + 15_000)
+    val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }.format(futureTime)
+
+    val bJson = JSONObject()
+        .put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now))
+        .put("status", JSONObject().put("privacyStatus", "public"))
+        .put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
+
+    httpPost(
+        "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
+        bJson.toString(),
+        ytAccessToken,
+        false
+    ) { body1 ->
+        val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
+        if (bId.isEmpty()) {
+            failYtSetup("YouTube rejected: $body1", onReady)
+            return@httpPost
+        }
+
+        val sJson = JSONObject()
+            .put("snippet", JSONObject().put("title", "JSTV Stream"))
+            .put("cdn", JSONObject()
+                .put("ingestionType", "rtmp")
+                .put("resolution", "720p")
+                .put("frameRate", "30fps")
+            )
+
+        httpPost(
+            "https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status",
+            sJson.toString(),
+            ytAccessToken,
+            false
+        ) { body2 ->
+            val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }
+            val sId = j.optString("id")
+            val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
+
+            if (sId.isEmpty() || ing == null) {
+                failYtSetup("YouTube stream rejected: $body2", onReady)
+                return@httpPost
+            }
+
+            val ingAddr = ing.optString("ingestionAddress")
+            val streamName = ing.optString("streamName")
+            if (ingAddr.isBlank() || streamName.isBlank()) {
+                failYtSetup("YouTube stream rejected - no ingestion: $body2", onReady)
+                return@httpPost
+            }
+
+            httpPost(
+                "https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId",
+                "{}",
+                ytAccessToken,
+                false
+            ) { body3 ->
+                val boundId = try { JSONObject(body3).optString("id") } catch (e: Exception) { "" }
+                if (boundId.isEmpty()) {
+                    failYtSetup("YouTube bind failed: $body3", onReady)
+                    return@httpPost
+                }
+
+                ytJstvUrl = "$ingAddr/$streamName"
+                runOnUiThread { onReady() }
             }
         }
     }
+}
+
+private fun failYtSetup(message: String, onReady: () -> Unit) {
+    ytJstvUrl = ""
+    runOnUiThread {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        onReady()
+    }
+}
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
@@ -391,19 +474,38 @@ private fun startRealStream() {
 }
 
             private fun stopRealStream() {
+    isLive = false
     try {
-        pendingLive = false
-        isLive = false
-        try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-        isEncoderPrepared = false
-        isStartingPreview = false
-        runOnUiThread {
-            try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-            try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+        if (rtmpCamera?.isStreaming == true) {
+            rtmpCamera?.stopStream()
         }
     } catch (e: Exception) {
-        Log.e("JSTV_STREAM", "stopRealStream failed: $e")
+        Log.e("JSTV_STREAM", "stopStream failed: $e")
+    }
+
+    try {
+        if (rtmpCamera?.isOnPreview == true) {
+            rtmpCamera?.stopPreview()
+        }
+    } catch (e: Exception) {
+        Log.e("JSTV_STREAM", "stopPreview failed: $e")
+    }
+
+    isEncoderPrepared = false
+    isStartingPreview = false
+
+    runOnUiThread {
+        try {
+            Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Log.e("JSTV_STREAM", "Toast failed: $e")
+        }
+
+        try {
+            webView?.evaluateJavascript("onJstvStopped();", null)
+        } catch (e: Exception) {
+            Log.e("JSTV_STREAM", "WebView JS failed: $e")
+        }
     }
 }
     inner class JsBridge {
@@ -463,10 +565,43 @@ private fun startRealStream() {
             override fun onConsoleMessage(msg: ConsoleMessage?): Boolean { Log.e("JSTV-JS", "${msg?.message()} - ${msg?.sourceId()}:${msg?.lineNumber()}"); return true }
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
-        webView.addJavascriptInterface(JsBridge(), "Android")
-        rtmpCamera = RtmpCamera2(openGlView, this)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
-        val html = """
+        . Configure WebView for JS and Transparency
+webView.settings.javaScriptEnabled = true
+webView.settings.domStorageEnabled = true
+webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+webView.addJavascriptInterface(JsBridge(), "Android")
+
+// 2. Initialize Camera
+rtmpCamera = RtmpCamera2(openGlView, this)
+
+if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+    openGlView.post { startCameraPreview() }
+}
+
+// 3. HTML String (Make sure to close </script></body></html>""")
+val html = """
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>JSTV Live Studio</title>
+    <style>
+        /* ... KEEP ALL YOUR CSS STYLES HERE ... */
+    </style>
+</head>
+<body>
+    <!-- ... KEEP ALL YOUR HTML DIVS HERE ... -->
+
+    <script>
+        // ADD YOUR JAVASCRIPT FUNCTIONS HERE (e.g., goToPermissions, flip, etc.)
+    </script>
+</body>
+</html>
+""".trimIndent()
+
+// 4. Load the HTML into the WebView
+webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
@@ -671,13 +806,88 @@ private fun startRealStream() {
         """.trimIndent()
         webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
     }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
-    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
+    super.onConfigurationChanged(newConfig)
+        if (isLive || pendingLive) return
+        try {
+            if (rtmpCamera?.isOnPreview == true) {
+                rtmpCamera?.stopPreview()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        openGlView.postDelayed({
+            if (!isLive && !pendingLive && !isFinishing && !isDestroyed) {
+                startCameraPreview()
+            }
+        }, 300)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) {
+            studioContainer.bringToFront()
+        } else {
+            webView.bringToFront()
+        }
+        if (!isLive && !pendingLive) {
+            openGlView.post { startCameraPreview() }
+        }
+        try {
+            webView.evaluateJavascript(
+                "if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}",
+                null
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (isLive || pendingLive) return
+        try {
+            if (rtmpCamera?.isOnPreview == true) {
+                rtmpCamera?.stopPreview()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     override fun onDestroy() {
-    super.onDestroy()
-    try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-    try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
-}
-    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
-}
+        super.onDestroy()
+        try {
+            if (rtmpCamera?.isStreaming == true) {
+                rtmpCamera?.stopStream()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        try {
+            if (rtmpCamera?.isOnPreview == true) {
+                rtmpCamera?.stopPreview()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) {
+            studioContainer.visibility = View.GONE
+            try {
+                webView.evaluateJavascript("onBackFromStudio();", null)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            return
+        }
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
