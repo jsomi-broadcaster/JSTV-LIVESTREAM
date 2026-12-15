@@ -257,7 +257,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (u.startsWith(FB_REDIRECT) || u.startsWith(GOOGLE_REDIRECT) || u.contains("access_token=")) { tokenHandled = true; try { dlg.dismiss() } catch (e: Exception) {}; onToken(u.substringAfter("#", u)); return true }
             return false
         }
-        dialogView.webViewClient = object : WebViewClient() {
+        
+dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
             @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
             override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
@@ -312,7 +313,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
                 if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
                 ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
-q                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
+                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
             }
         }
     }
@@ -492,16 +493,16 @@ private fun startRealStream() {
         @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
         @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
         @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
-        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } }
+        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { if (p == "tiktok") { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; webView.evaluateJavascript("onPastedIntoBox('tiktok','${txt.replace("'", "")}');", null) } catch (e: Exception) {} } else { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } } }
         @JavascriptInterface fun jstvLoginFb() { runOnUiThread { loginFacebookJstv() } }
         @JavascriptInterface fun jstvLoginYt() { runOnUiThread { loginYouTubeJstv() } }
-        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt) } }
+        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean, tiktok: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt, tiktok) } }
+        @JavascriptInterface fun saveTikTokRtmp(url: String) { runOnUiThread { tiktokJstvUrl = url.trim(); prefs().edit().putString("tiktok_rtmp_url", tiktokJstvUrl).apply(); Toast.makeText(this@MainActivity, "TikTok RTMP Saved - c", Toast.LENGTH_SHORT).show() } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
     }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
@@ -542,7 +543,7 @@ private fun startRealStream() {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         rtmpCamera = RtmpCamera2(openGlView, this)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == Package
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
@@ -652,8 +653,7 @@ private fun startRealStream() {
         function goToPermissions(){show('p2');return false}
         function requestJstvPermissions(){if(window.Android)Android.requestPermissionsInOrder();show('p3')}
         function onBackFromStudio(){document.getElementById('studioPicker').style.display='block';restoreKeys();refreshPlatformUI()}
-        function cleanKeyJS(k,isFb){k=(k||'').trim().replace(/\s/g,'');if(k.indexOf('://')>=0){if(k.indexOf('/rtmp/')>=0)k=k.split('/rtmp/').pop();else if(k.indexOf('/live2/')>=0)k=k.split('/live2/').pop();else k=k.split('/').pop()}if(!isFb&&k.indexOf('?')>=0)k=k.split('?')[0];return k.replace(/["']/g,'')}
-        function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
+        function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':(p==='tiktok'||p==='tt')?'tiktok':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else if(np==='tiktok'){document.getElementById('tiktokKeyInput').value=ck;safeSet('jstv_tiktok_rtmp',k)}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
         function pasteInto(which){if(window.Android)Android.pasteIntoBox(which)}
         function onPastedIntoBox(w,txt){var id=(w==='fb')?'fbKeyInput':(w==='tiktok'?'tiktokKeyInput':'ytKeyInput');document.getElementById(id).value=txt;alert('Pasted - Now tap ADD / SAVE')}
         function addKeyFromBox(which){alert('Direct - No key needed. Use + ADD FACEBOOK / + ADD YOUTUBE above. For TikTok paste RTMP + SAVE.')}
