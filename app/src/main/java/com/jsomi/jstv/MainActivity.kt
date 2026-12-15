@@ -454,12 +454,12 @@ if (wantTikTok) destTt?.startStream(tiktokJstvUrl)
                 pendingLive = false
                 try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
                 Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-            } catch (t: Throwable) {
+              } catch (t: Throwable) {
                 isLive = false; pendingLive = false
                 isEncoderPrepared = false
                 Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
             }
-        } catch (t: Throwable) { pendingLive = false }
+        }
     }
 
             private fun stopRealStream() {
