@@ -29,7 +29,6 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.common.MultiType
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
@@ -470,9 +469,6 @@ private fun startRealStream() {
         pendingLive = false
         isLive = false
         // Stop a, b, c - all outputs
-        try { rtmpCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {} // a
-        try { rtmpCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {} // b
-        try { rtmpCamera?.stopStream(MultiType.RTMP, 2) } catch (e: Exception) {} // c
         try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
         isEncoderPrepared = false
         isStartingPreview = false
