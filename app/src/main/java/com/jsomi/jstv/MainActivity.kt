@@ -440,17 +440,16 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
 
-            try {
-                // a - YouTube - Stream 0
-                // Output(a), Output(a+b), Output(a+c), Output(a+b+c)
-                if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
-                // b - Facebook - Stream 1
-                // Output(b), Output(a+b), Output(b+c), Output(a+b+c)
-                if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
-                // c - TikTok RTMP - Stream 2
-                // Output(c), Output(a+c), Output(b+c), Output(a+b+c)
-                if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
-
+   try {
+    // a - YouTube - Camera 0
+    if (wantYt) camYt.startStream(ytJstvUrl)
+    // b - Facebook - Camera 1
+    if (wantFb) camFb.startStream(fbJstvUrl)
+    // c - TikTok RTMP - Camera 2
+    if (wantTikTok) camTt.startStream(tiktokJstvUrl)
+} catch (e: Exception) {
+    Log.e("JSTV", "startStream failed: ${e.message}")
+}
                 isLive = true
                 pendingLive = false
                 try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
