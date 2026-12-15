@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
+    private var destYt: RtmpCamera2? = null
+    private var destFb: RtmpCamera2? = null
+    private var destTt: RtmpCamera2? = null
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
@@ -441,12 +444,9 @@ private fun startRealStream() {
             }
 
    try {
-    // a - YouTube - Camera 0
-    if (wantYt) camYt.startStream(ytJstvUrl)
-    // b - Facebook - Camera 1
-    if (wantFb) camFb.startStream(fbJstvUrl)
-    // c - TikTok RTMP - Camera 2
-    if (wantTikTok) camTt.startStream(tiktokJstvUrl)
+    if (wantYt) destYt?.startStream(ytJstvUrl)
+if (wantFb) destFb?.startStream(fbJstvUrl)
+if (wantTikTok) destTt?.startStream(tiktokJstvUrl)
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
 }
