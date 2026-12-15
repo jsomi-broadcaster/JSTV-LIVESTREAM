@@ -491,7 +491,7 @@ if (firstUrl.isNotEmpty()) {
         val root = FrameLayout(this)
         openGlView = OpenGlView(this); openGlView.keepScreenOn = true; openGlView.visibility = View.VISIBLE; openGlView.setZOrderMediaOverlay(true); openGlView.setZOrderOnTop(false)
         root.addView(openGlView, FrameLayout.LayoutParams(-1, -1))
-        webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
+        webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.setLayerType(View.LAYER_TYPE_HARDWARE, null); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
         root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
         studioContainer = FrameLayout(this); studioContainer.setBackgroundColor(Color.BLACK); studioContainer.visibility = View.GONE
         val studioInner = LinearLayout(this); studioInner.orientation = LinearLayout.VERTICAL
