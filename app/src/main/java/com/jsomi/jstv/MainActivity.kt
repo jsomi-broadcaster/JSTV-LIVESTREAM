@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var jstvTimeoutRunnable: Runnable? = null
     private var jstvFbDone = false
     private var jstvYtDone = false
+    private var jstvTikTokDone = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var jstvUserId = ""
@@ -74,7 +75,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
-    private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
+    private val GOOGLE_CLIENT_ID = "963989598148-7d0spfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
     private val GOOGLE_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
     private var fbPageId = ""
@@ -87,6 +88,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var wantYt = false
     private var fbConnected = false
     private var ytConnected = false
+    // c - TikTok RTMP - Output(c) = (0,0,1)
+    private var tiktokJstvUrl = ""
+    private var wantTikTok = false
+    private var tiktokConnected = false
 
     private fun safeUi(block: () -> Unit) { if (isFinishing || isDestroyed) return; runOnUiThread { if (isFinishing || isDestroyed) return@runOnUiThread; try { block() } catch (_: Exception) {} } }
     private fun safeJs(js: String) { safeUi { if (::webView.isInitialized) webView.evaluateJavascript(js, null) } }
