@@ -378,7 +378,7 @@ private fun startRealStream() {
                 isLive = true
                 pendingLive = false
                 Log.e("JSTV_STREAM", "Started real stream to: $url")
-                try { webView.evaluateJavascript("onJstvLiveStarted();", null) } catch (t: Throwable) {}
+                try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
                 Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
             } catch (t: Throwable) {
                 Log.e("JSTV_STREAM", "startRealStream failed: $t")
@@ -421,7 +421,7 @@ private fun startRealStream() {
         @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } }
         @JavascriptInterface fun jstvLoginFb() { runOnUiThread { loginFacebookJstv() } }
         @JavascriptInterface fun jstvLoginYt() { runOnUiThread { loginYouTubeJstv() } }
-        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { startJstvLive(fb, yt) } }
+        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
