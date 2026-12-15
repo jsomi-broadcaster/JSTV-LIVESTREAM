@@ -41,9 +41,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
-    private var destYt: RtmpCamera2? = null
-    private var destFb: RtmpCamera2? = null
-    private var destTt: RtmpCamera2? = null
+    // 1 camera only - rtmpCamera is the only encoder
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
@@ -444,9 +442,17 @@ private fun startRealStream() {
             }
 
    try {
-    if (wantYt) destYt?.startStream(ytJstvUrl)
-if (wantFb) destFb?.startStream(fbJstvUrl)
-if (wantTikTok) destTt?.startStream(tiktokJstvUrl)
+   // For now: 1 camera -> 1 stream. Pick first selected destination.
+// We will add true 1-to-3 fan-out after this build is stable.
+val firstUrl = when {
+    wantYt -> ytJstvUrl
+    wantFb -> fbJstvUrl
+    wantTikTok -> tiktokJstvUrl
+    else -> ""
+}
+if (firstUrl.isNotEmpty()) {
+    rtmpCamera?.startStream(firstUrl)
+}
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
 }
