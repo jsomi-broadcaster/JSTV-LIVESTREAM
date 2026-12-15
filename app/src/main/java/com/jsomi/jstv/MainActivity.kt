@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-                private fun startCameraPreview() {
+            private fun startCameraPreview() {
         if (isStartingPreview) return
         try {
             if (!hasPermissions()) return
@@ -324,21 +324,34 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
             isStartingPreview = false
         } catch (t: Throwable) { Log.e("JSTV_STREAM", "startCameraPreview failed: $t"); isStartingPreview = false; if (!pendingLive && !isLive) openGlView.postDelayed({ startCameraPreview() }, 1000) }
-    }
-        private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
+    }    
+                private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
-    wantFb = wantFbP; wantYt = wantYtP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""
-    if (!wantFb && !wantYt) { Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show(); return }
+    // a = YouTube, b = Facebook, c = TikTok RTMP
+    wantFb = wantFbP; wantYt = wantYtP; wantTikTok = wantTikTokP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""; tiktokJstvUrl = ""
+    // (0,0,0) - NOTHING
+    if (!wantFb && !wantYt && !wantTikTok) { Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show(); return }
     if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
     if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
-    if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first", Toast.LENGTH_LONG).show(); return }
-    if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first", Toast.LENGTH_LONG).show(); return }
+    // c - TikTok RTMP - Output(c) = (0,0,1)
+    // Output(a+c) - (1,0,1) - YouTube + TikTok
+    // Output(b+c) - (0,1,1) - Facebook + TikTok
+    // Output(a+b+c) - (1,1,1) - All three
+    if (wantTikTok && tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
+    if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - b", Toast.LENGTH_LONG).show(); return }
+    if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - a", Toast.LENGTH_LONG).show(); return }
+    if (wantTikTok && tiktokJstvUrl.isEmpty()) { Toast.makeText(this, "Paste TikTok RTMP first - c", Toast.LENGTH_LONG).show(); return }
 
     pendingLive = true
     runOnUiThread { try { webView.evaluateJavascript("onJstvConnecting();", null) } catch (t: Throwable) {} }
 
     try {
         if (wantFb) {
+            // b - Facebook
+            // Output(b) - (0,1,0)
+            // Output(a+b) - (1,1,0)
+            // Output(b+c) - (0,1,1)
+            // Output(a+b+c) - (1,1,1)
             createFbLiveJstv {
                 try {
                     fbConnected = fbJstvUrl.isNotEmpty()
@@ -347,9 +360,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 } catch (t: Throwable) { pendingLive = false }
             }
         } else if (wantYt) {
+            // a - YouTube
+            // Output(a) - (1,0,0)
+            // Output(a+b) - (1,1,0)
+            // Output(a+c) - (1,0,1)
+            // Output(a+b+c) - (1,1,1)
             createYtLiveJstv {
                 try { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "YT callback crash: $t") }
             }
+        } else if (wantTikTok) {
+            // c alone - TikTok RTMP
+            // Output(c) - (0,0,1) - NO create, RTMP only
+            startRealStream()
         }
     } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
 }
