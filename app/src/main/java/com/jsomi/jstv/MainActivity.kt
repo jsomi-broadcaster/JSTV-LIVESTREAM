@@ -268,120 +268,37 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
+        private fun createFbLiveJstv(onReady: () -> Unit) {
+        val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
+        httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
+            val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
+            val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
+            Log.e("JSTV_STREAM", "FB live_videos: $body")
+            if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); fbJstvUrl = ""; onReady(); return@httpPost }
+            fbJstvUrl = url; onReady()
+        }
+    }
 
     
     fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
- fun logoutFacebook() {
-    fbUserToken = ""
-    fbPageId = ""
-    fbPageToken = ""
-    prefs().edit()
-        .remove("fb_user_token")
-        .remove("fb_page_id")
-        .remove("fb_page_token")
-        .remove("fb_page_name")
-        .apply()
-
-    clearWebCookies()
-    webView.evaluateJavascript("onJstvFbRemoved();", null)
-    Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show()
-}
-
-fun logoutYouTube() {
-    ytAccessToken = ""
-    prefs().edit().remove("yt_token").apply()
-
-    clearWebCookies()
-    webView.evaluateJavascript("onJstvYtRemoved();", null)
-    Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show()
-}
-
-private fun clearWebCookies() {
-    val cm = android.webkit.CookieManager.getInstance()
-    cm.removeAllCookies(null)
-    cm.flush()
-}
-
-private fun createYtLiveJstv(onReady: () -> Unit) {
-    // Buffer 15 seconds into the future so YouTube doesn't reject a past timestamp
-    val futureTime = java.util.Date(System.currentTimeMillis() + 15_000)
-    val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
-        timeZone = java.util.TimeZone.getTimeZone("UTC")
-    }.format(futureTime)
-
-    val bJson = JSONObject()
-        .put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now))
-        .put("status", JSONObject().put("privacyStatus", "public"))
-        .put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
-
-    httpPost(
-        "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
-        bJson.toString(),
-        ytAccessToken,
-        false
-    ) { body1 ->
-        val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-        if (bId.isEmpty()) {
-            failYtSetup("YouTube rejected: $body1", onReady)
-            return@httpPost
-        }
-
-        val sJson = JSONObject()
-            .put("snippet", JSONObject().put("title", "JSTV Stream"))
-            .put("cdn", JSONObject()
-                .put("ingestionType", "rtmp")
-                .put("resolution", "720p")
-                .put("frameRate", "30fps")
-            )
-
-        httpPost(
-            "https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status",
-            sJson.toString(),
-            ytAccessToken,
-            false
-        ) { body2 ->
-            val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }
-            val sId = j.optString("id")
-            val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
-
-            if (sId.isEmpty() || ing == null) {
-                failYtSetup("YouTube stream rejected: $body2", onReady)
-                return@httpPost
-            }
-
-            val ingAddr = ing.optString("ingestionAddress")
-            val streamName = ing.optString("streamName")
-            if (ingAddr.isBlank() || streamName.isBlank()) {
-                failYtSetup("YouTube stream rejected - no ingestion: $body2", onReady)
-                return@httpPost
-            }
-
-            httpPost(
-                "https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId",
-                "{}",
-                ytAccessToken,
-                false
-            ) { body3 ->
-                val boundId = try { JSONObject(body3).optString("id") } catch (e: Exception) { "" }
-                if (boundId.isEmpty()) {
-                    failYtSetup("YouTube bind failed: $body3", onReady)
-                    return@httpPost
-                }
-
-                ytJstvUrl = "$ingAddr/$streamName"
-                runOnUiThread { onReady() }
+    fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
+    private fun createYtLiveJstv(onReady: () -> Unit) {
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+        val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
+        httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
+            val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
+            if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
+            val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
+            httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
+                val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
+                if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
+                val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
+                if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
+                ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
+                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
             }
         }
     }
-}
-
-private fun failYtSetup(message: String, onReady: () -> Unit) {
-    ytJstvUrl = ""
-    runOnUiThread {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        onReady()
-    }
-}
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
@@ -474,38 +391,19 @@ private fun startRealStream() {
 }
 
             private fun stopRealStream() {
-    isLive = false
     try {
-        if (rtmpCamera?.isStreaming == true) {
-            rtmpCamera?.stopStream()
+        pendingLive = false
+        isLive = false
+        try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        isEncoderPrepared = false
+        isStartingPreview = false
+        runOnUiThread {
+            try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+            try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
         }
     } catch (e: Exception) {
-        Log.e("JSTV_STREAM", "stopStream failed: $e")
-    }
-
-    try {
-        if (rtmpCamera?.isOnPreview == true) {
-            rtmpCamera?.stopPreview()
-        }
-    } catch (e: Exception) {
-        Log.e("JSTV_STREAM", "stopPreview failed: $e")
-    }
-
-    isEncoderPrepared = false
-    isStartingPreview = false
-
-    runOnUiThread {
-        try {
-            Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Log.e("JSTV_STREAM", "Toast failed: $e")
-        }
-
-        try {
-            webView?.evaluateJavascript("onJstvStopped();", null)
-        } catch (e: Exception) {
-            Log.e("JSTV_STREAM", "WebView JS failed: $e")
-        }
+        Log.e("JSTV_STREAM", "stopRealStream failed: $e")
     }
 }
     inner class JsBridge {
@@ -565,43 +463,10 @@ private fun startRealStream() {
             override fun onConsoleMessage(msg: ConsoleMessage?): Boolean { Log.e("JSTV-JS", "${msg?.message()} - ${msg?.sourceId()}:${msg?.lineNumber()}"); return true }
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
-        . Configure WebView for JS and Transparency
-webView.settings.javaScriptEnabled = true
-webView.settings.domStorageEnabled = true
-webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-webView.addJavascriptInterface(JsBridge(), "Android")
-
-// 2. Initialize Camera
-rtmpCamera = RtmpCamera2(openGlView, this)
-
-if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
-    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-    openGlView.post { startCameraPreview() }
-}
-
-// 3. HTML String (Make sure to close </script></body></html>""")
-val html = """
-<!DOCTYPE html>
-<html>
-<head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    <title>JSTV Live Studio</title>
-    <style>
-        /* ... KEEP ALL YOUR CSS STYLES HERE ... */
-    </style>
-</head>
-<body>
-    <!-- ... KEEP ALL YOUR HTML DIVS HERE ... -->
-
-    <script>
-        // ADD YOUR JAVASCRIPT FUNCTIONS HERE (e.g., goToPermissions, flip, etc.)
-    </script>
-</body>
-</html>
-""".trimIndent()
-
-// 4. Load the HTML into the WebView
-webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+        webView.addJavascriptInterface(JsBridge(), "Android")
+        rtmpCamera = RtmpCamera2(openGlView, this)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
+        val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>*{box-sizing:border-box;margin:0}html,body{background:transparent !important;color:#fff;font-family:Arial;overflow-x:hidden}
         .page{display:none;min-height:100vh;padding:20px;background:#000}.show{display:block}
@@ -695,11 +560,11 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label></div>
         <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
-        <div class="card" style="
+        <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - DIRECT</b><p id="ytJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="jstvLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
         <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
         <script>
-                window.onerror=function(m){try{if(window.Android)Android.onJsError(String(m))}catch(e){}return true};
+        window.onerror=function(m){try{if(window.Android)Android.onJsError(String(m))}catch(e){}return false};
         let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false};let platformTicked={fb:false,yt:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;
         let uploadedFiles=[];let setupShown=false;
         function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -707,9 +572,8 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
         function show(id){try{if(loggedInEmail&&(id==='p1'||id==='p2'||id==='p3')){id='p4'} if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first');return} document.querySelectorAll('.page').forEach(function(p){p.classList.remove('show');p.style.display='none'});var t=document.getElementById(id);if(t){t.classList.add('show');t.style.display='block'}window.scrollTo(0,0);if(id==='p4'){showDefaultSetup()}if(window.Android){try{Android.onPageChanged(id)}catch(e){}}}catch(e){if(window.Android)Android.onJsError('show:'+e.message)}}
         function goToPermissions(){show('p2');return false}
-        function requestJstvPermissions(){if(window.Android)Android.requestPermissionsInOrder();}
-        function onPermissionsDone(){show('p3')}
-        function onBackFromStudio(){try{document.getElementById('studioPicker').style.display='none';}catch(e){} restoreKeys();refreshPlatformUI();show('p4')}
+        function requestJstvPermissions(){if(window.Android)Android.requestPermissionsInOrder();show('p3')}
+        function onBackFromStudio(){document.getElementById('studioPicker').style.display='block';restoreKeys();refreshPlatformUI()}
         function cleanKeyJS(k,isFb){k=(k||'').trim().replace(/\s/g,'');if(k.indexOf('://')>=0){if(k.indexOf('/rtmp/')>=0)k=k.split('/rtmp/').pop();else if(k.indexOf('/live2/')>=0)k=k.split('/live2/').pop();else k=k.split('/').pop()}if(!isFb&&k.indexOf('?')>=0)k=k.split('?')[0];return k.replace(/["']/g,'')}
         function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
         function pasteInto(which){if(window.Android)Android.pasteIntoBox(which)}
@@ -721,7 +585,7 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function signOut(){if(window.Android)Android.signOut()}
         function onLoggedOut(){loggedInEmail='';document.getElementById('loginStatus').innerText='Signed out - Login required';document.getElementById('quickUser').innerText='User: Not signed in';show('p3')}
         function enterStudio(){if(!loggedInEmail){alert('Login to JSTV first');return}show('p4')}
-        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found - Please Sign Up first';show('p3');return}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+') - Tap 5x for Developer';show('p4')}
+        function onGoogleLogin(n,e,m,nu,b){if(b==='true'){loggedInEmail='';document.getElementById('loginStatus').innerText='No account found - Please Sign Up first';return}loggedInEmail=e;document.getElementById('loginStatus').innerText='Welcome '+n+' ('+e+')';document.getElementById('quickUser').innerText='User: '+n+' ('+e+') - Tap 5x for Developer';show('p4')}
         function flip(){if(window.Android)Android.flipCamera()}
         function openLiveTab(){document.getElementById('studioPicker').style.display='none';document.getElementById('studioPage').style.display='none';document.getElementById('tabLive').classList.add('on')}
         function openStudioTab(){updateOnScreenList();document.getElementById('studioPage').style.display='block'}
@@ -738,7 +602,7 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function closeStudio(){document.getElementById('studioPage').style.display='none';deselectAllOv()}
         function removeFromScreen(id){let el=document.getElementById(id);if(!el)return;el.style.display='none';el.classList.remove('selected');if(selectedOv===id)selectedOv=null;updateOnScreenList();syncOverlay()}
         function clearAllOverlays(){['ovLogo','ovTitle','ovHeading','ovScroll','ovFile','ovWidget','ovClock','ovLocation'].forEach(id=>{let e=document.getElementById(id);if(e)e.style.display='none'});document.getElementById('ovSaver').style.display='none';updateOnScreenList();syncOverlay()}
-        function updateOnScreenList(){let list=document.getElementById('onScreenList');let on=[];for(let id in ovNames){let el=document.getElementById(id);if(el&&el.style.display!=='none'&&el.style.display!==''){on.push(id)}}let showBtn=function(id,has){let el=document.getElementById(id);if(el)el.style.display=has?'block':'none'};showBtn('removeLogoBtn',on.includes('ovLogo'));showBtn('removeTitleBtn',on.includes('ovTitle'));showBtn('removeHeadingBtn',on.includes('ovHeading'));showBtn('removeScrollBtn',on.includes('ovScroll'));showBtn('removeFileBtn',on.includes('ovFile'));showBtn('removeAllBtn',on.length>0);if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet.</p>';return}list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>'+escHtml(ovNames[id]||id)+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen("+String.fromCharCode(39)+id+String.fromCharCode(39)+")">Remove</button></div>').join('')}
+        function updateOnScreenList(){let list=document.getElementById('onScreenList');let on=[];for(let id in ovNames){let el=document.getElementById(id);if(el&&el.style.display!=='none'&&el.style.display!==''){on.push(id)}}let showBtn=function(id,has){let el=document.getElementById(id);if(el)el.style.display=has?'block':'none'};showBtn('removeLogoBtn',on.includes('ovLogo'));showBtn('removeTitleBtn',on.includes('ovTitle'));showBtn('removeHeadingBtn',on.includes('ovHeading'));showBtn('removeScrollBtn',on.includes('ovScroll'));showBtn('removeFileBtn',on.includes('ovFile'));showBtn('removeAllBtn',on.length>0);if(on.length===0){list.innerHTML='<p style="color:#aaa">Nothing on screen yet.</p>';return}list.innerHTML=on.map(id=>'<div class="onScreenItem"><b>'+escHtml(ovNames[id]||id)+'</b><button class="smallBtn" style="background:red;color:#fff" onclick="removeFromScreen(\''+id+'\')">Remove</button></div>').join('')}
         function setLogoText(v){document.getElementById('ovLogoInner').innerText=v;document.getElementById('ovLogoImg').style.display='none';document.getElementById('ovLogoInner').style.display='block';syncOverlay()}
         function loadLogoFile(inp){let f=inp.files[0];if(!f)return;let url=URL.createObjectURL(f);let img=document.getElementById('ovLogoImg');img.src=url;img.style.display='block';document.getElementById('ovLogoInner').style.display='none';addToScreen('ovLogo')}
         function setOvSize(id,px){let el=document.getElementById(id);el.style.width=px+'px';el.style.height=px+'px'}
@@ -759,8 +623,7 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function loadIntroFile(inp){let f=inp.files[0];if(!f)return;introUrl=URL.createObjectURL(f);introIsVideo=f.type.startsWith('video');alert('Intro file added')}
         function saveIntroAndContinue(){introEnabled=document.getElementById('introEnabled').checked;document.getElementById('introPage').style.display='none';openOneStudio()}
         function skipIntro(){introEnabled=false;document.getElementById('introPage').style.display='none';openOneStudio()}
-        function cancelIntro(){try{clearTimeout(window._introTimer);}catch(e){} window._introCancelled=true;try{document.getElementById('introFull').style.display='none';}catch(e){} try{var v=document.getElementById('introFullVideo');if(v)v.pause();}catch(e){}}
-        function playIntroThen(cb){cancelIntro();window._introCancelled=false;if(!introEnabled){cb();return}let full=document.getElementById('introFull');document.getElementById('introFullTitle').innerText=document.getElementById('introTitle').value||'JSTV LIVE';document.getElementById('introFullSub').innerText=document.getElementById('introSub').value||'Jehovah Shalom - The Lord is Peace';let v=document.getElementById('introFullVideo');let im=document.getElementById('introFullImg');v.style.display='none';im.style.display='none';if(introUrl){if(introIsVideo){v.src=introUrl;v.style.display='block';v.play()}else{im.src=introUrl;im.style.display='block'}}full.style.display='flex';window._introTimer=setTimeout(function(){if(window._introCancelled)return;full.style.display='none';try{v.pause()}catch(e){}cb()},5000)}
+        function playIntroThen(cb){if(!introEnabled){cb();return}let full=document.getElementById('introFull');document.getElementById('introFullTitle').innerText=document.getElementById('introTitle').value||'JSTV LIVE';document.getElementById('introFullSub').innerText=document.getElementById('introSub').value||'Jehovah Shalom - The Lord is Peace';let v=document.getElementById('introFullVideo');let im=document.getElementById('introFullImg');v.style.display='none';im.style.display='none';if(introUrl){if(introIsVideo){v.src=introUrl;v.style.display='block';v.play()}else{im.src=introUrl;im.style.display='block'}}full.style.display='flex';setTimeout(function(){full.style.display='none';try{v.pause()}catch(e){}cb()},5000)}
         function showLoopFile(){let vid=document.getElementById('ovVideo');let img=document.getElementById('ovImage');if(!loopUrl)return;if(loopIsVideo){vid.src=loopUrl;vid.style.display='block';img.style.display='none';vid.play()}else{img.src=loopUrl;img.style.display='block';vid.style.display='none'}document.getElementById('ovFileText').innerText='Loop File';document.getElementById('ovFile').style.display='block'}
         function setLiveMode(mode){currentLiveMode=mode;document.getElementById('btnCamMode').classList.toggle('on',mode==='camera');document.getElementById('btnLoopMode').classList.toggle('on',mode==='loop');if(mode==='loop'){if(!loopUrl){alert('No Loop file yet - Go to STUDIO > Loop File');setLiveMode('camera');return}document.body.classList.add('loopMode');showLoopFile();let b=document.getElementById('liveBadge');if(b&&isLive)b.innerText='● LIVE '+fmtTime(liveSecs)+' • LOOP'}else{document.body.classList.remove('loopMode');document.getElementById('ovFile').style.display='none';let b=document.getElementById('liveBadge');if(b&&isLive)b.innerText='● LIVE '+fmtTime(liveSecs)}}
         function loadLoopFile(inp){let f=inp.files[0];if(!f)return;loopUrl=URL.createObjectURL(f);loopIsVideo=f.type.startsWith('video');document.getElementById('loopChosenLabel').innerText='Loop: '+f.name;document.getElementById('previewLoopBtn').style.display='block';showLoopFile();alert('Loop file saved')}
@@ -775,7 +638,7 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}}
         function refreshPlatformUI(){try{syncTickBoxes()}catch(e){}}
         function openOneStudio(){restoreKeys();document.getElementById('studioPicker').style.display='block';refreshPlatformUI()}
-        function closeOneStudio(){cancelIntro();document.getElementById('studioPicker').style.display='none'}
+        function closeOneStudio(){document.getElementById('studioPicker').style.display='none'}
         function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='CONNECTED - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#00ff88'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='CONNECTED - YOUR YouTube Channel';document.getElementById('ytJstvState').style.color='#00ff88'}}catch(e){}}
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
@@ -792,13 +655,13 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){onRealFailed()}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
-        function endLive(){cancelIntro();if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
+        function endLive(){if(!isLive)return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
         function renderHistory(){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}let el=document.getElementById('historyListQuick');if(!el)return;if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet on this phone.</p>';return}el.innerHTML=h.map(x=>'<div class="card"><b>'+escHtml(x.date)+'</b><br>'+escHtml(x.dests)+'<br>'+x.mins+' min (This phone only)</div>').join('')}
         function openQuick(){renderHistory();document.getElementById('quickPanel').style.display='block'}
         function openStudio(){updateOnScreenList();document.getElementById('studioPage').style.display='block'}
         let curWidgetTab='title',curWidgetStyle='big';const widgetStyles={title:[['big','Big Title'],['elegant','Elegant Title'],['sliding','A Sliding Title'],['movie','A MOVIE TITLE'],['vlog','VLOG'],['shaking','Shaking Titles'],['flowing','A Flowing Title']],saver:[['thanks','THANKS FOR WATCHING'],['back','BE RIGHT BACK'],['soon','COMING BACK SOON']],clock:[['clock','Clock'],['timer','Timer']],social:[['yt','JSTV Live Studio'],['fb','JSTV Live Studio']],caption:[['lower','Lower Third'],['highlight','Highlighted Caption']],sticker:[['subscribe','Subscribe!'],['omg','OMG!'],['sold','Sold Out']],location:[['live','Mombasa • LIVE'],['church','Jehovah Shalom TV']]};
-        function showWidgetTab(tab){curWidgetTab=tab;let g=document.getElementById('widgetGrid');g.innerHTML=widgetStyles[tab].map(s=>'<div onclick="pickWidget("+String.fromCharCode(39)+s[0]+String.fromCharCode(39)+",this)" style="background:#222;border:2px solid #333;border-radius:12px;padding:18px;text-align:center;font-weight:bold">'+s[1]+'</div>').join('')}
+        function showWidgetTab(tab){curWidgetTab=tab;let g=document.getElementById('widgetGrid');g.innerHTML=widgetStyles[tab].map(s=>'<div onclick="pickWidget(\''+s[0]+'\',this)" style="background:#222;border:2px solid #333;border-radius:12px;padding:18px;text-align:center;font-weight:bold">'+s[1]+'</div>').join('')}
         function pickWidget(style,el){curWidgetStyle=style;document.querySelectorAll('#widgetGrid div').forEach(d=>d.style.borderColor='#333');if(el)el.style.borderColor='#FFD700'}
         function addWidgetToScreen(){let t=document.getElementById('widgetText').value||'JSTV LIVE';let sub=document.getElementById('widgetSub').value||'Jehovah Shalom TV';let hide=document.getElementById('hideAfterMotion').checked;if(curWidgetTab==='saver'){let el=document.getElementById('ovSaver');el.style.display='flex';document.getElementById('ovSaverTitle').innerText=t;document.getElementById('ovSaverSub').innerText=sub;if(hide)setTimeout(()=>el.style.display='none',5000);return}if(curWidgetTab==='clock'){let el=document.getElementById('ovClock');el.style.display='block';if(curWidgetStyle==='timer'){let s=58;clearInterval(window._jstvTimer);clearInterval(window._jstvClock);window._jstvTimer=setInterval(()=>{let el2=document.getElementById('ovClockInner');if(!el2){clearInterval(window._jstvTimer);return;}if(s<0){clearInterval(window._jstvTimer);return;}el2.innerText='00:00:'+(s<10?'0'+s:s);s--;},1000)}else{clearInterval(window._jstvTimer);clearInterval(window._jstvClock);window._jstvClock=setInterval(()=>{let el2=document.getElementById('ovClockInner');if(!el2){clearInterval(window._jstvClock);return;}el2.innerText=new Date().toLocaleTimeString()},1000)}return}if(curWidgetTab==='location'){document.getElementById('ovLocationInner').innerText=sub+' • LIVE';document.getElementById('ovLocation').style.display='block';return}let el=document.getElementById('ovWidget');el.style.display='block';document.getElementById('ovWidgetInner').innerText=t;document.getElementById('ovWidgetSub').innerText=sub;let inner=document.getElementById('ovWidgetInner');inner.style.animation='none';if(curWidgetStyle==='elegant'){el.style.background='#fff';inner.style.color='#000'}else if(curWidgetStyle==='big'){inner.style.fontSize='38px'}else if(curWidgetStyle==='sliding'){inner.style.animation='slideIn 1s ease'}else if(curWidgetStyle==='shaking'){inner.style.animation='shake 0.5s infinite'}else if(curWidgetStyle==='flowing'){inner.style.animation='scrollX 3s linear infinite'}if(hide)setTimeout(()=>el.style.display='none',5000)}
         function openComments(){document.getElementById('commentsPage').style.display='block'}
@@ -808,88 +671,13 @@ webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         """.trimIndent()
         webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
     }
-    super.onConfigurationChanged(newConfig)
-        if (isLive || pendingLive) return
-        try {
-            if (rtmpCamera?.isOnPreview == true) {
-                rtmpCamera?.stopPreview()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        openGlView.postDelayed({
-            if (!isLive && !pendingLive && !isFinishing && !isDestroyed) {
-                startCameraPreview()
-            }
-        }, 300)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) {
-            studioContainer.bringToFront()
-        } else {
-            webView.bringToFront()
-        }
-        if (!isLive && !pendingLive) {
-            openGlView.post { startCameraPreview() }
-        }
-        try {
-            webView.evaluateJavascript(
-                "if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}",
-                null
-            )
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        if (isLive || pendingLive) return
-        try {
-            if (rtmpCamera?.isOnPreview == true) {
-                rtmpCamera?.stopPreview()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
     override fun onDestroy() {
-        super.onDestroy()
-        try {
-            if (rtmpCamera?.isStreaming == true) {
-                rtmpCamera?.stopStream()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        try {
-            if (rtmpCamera?.isOnPreview == true) {
-                rtmpCamera?.stopPreview()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) {
-            studioContainer.visibility = View.GONE
-            try {
-                webView.evaluateJavascript("onBackFromStudio();", null)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            return
-        }
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
-    }
+    super.onDestroy()
+    try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+    try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
+}
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
+}
