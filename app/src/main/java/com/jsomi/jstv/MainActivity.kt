@@ -461,7 +461,6 @@ private fun startRealStream() {
             }
         } catch (t: Throwable) { pendingLive = false }
     }
-}
 
             private fun stopRealStream() {
     try {
