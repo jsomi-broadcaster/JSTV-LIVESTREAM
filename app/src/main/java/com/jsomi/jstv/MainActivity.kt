@@ -357,36 +357,70 @@ private fun startRealStream() {
     runOnUiThread {
         try {
             if (isFinishing || isDestroyed) { pendingLive = false; return@runOnUiThread }
-            val url = if (fbJstvUrl.isNotEmpty()) fbJstvUrl else ytJstvUrl
-            if (url.isEmpty()) {
+
+            // NO OUTPUT - (0,0,0)
+            if (!wantYt && !wantFb && !wantTikTok) {
                 pendingLive = false
-                Toast.makeText(this, "No live URL - Facebook / YouTube rejected", Toast.LENGTH_LONG).show()
-                try { webView.evaluateJavascript("onJstvStopped();", null) } catch (t: Throwable) {}
+                Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show()
+                try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
                 return@runOnUiThread
             }
+
             val cam = rtmpCamera
             if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            if (cam.isStreaming) { pendingLive = false; return@runOnUiThread }
             if (!cam.isOnPreview) {
                 pendingLive = true
                 startCameraPreview()
                 openGlView.postDelayed({ if (pendingLive && !isLive) startRealStream() }, 1000)
                 return@runOnUiThread
             }
+
+            // Output(a) - (1,0,0) - YouTube only
+            // Output(a+b) - (1,1,0) - YouTube + Facebook
+            // Output(a+c) - (1,0,1) - YouTube + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
+            if (wantYt) {
+                if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD YOUTUBE first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            }
+
+            // Output(b) - (0,1,0) - Facebook only
+            // Output(a+b) - (1,1,0) - YouTube + Facebook
+            // Output(b+c) - (0,1,1) - Facebook + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
+            if (wantFb) {
+                if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD FACEBOOK first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            }
+
+            // Output(c) - (0,0,1) - TikTok RTMP only
+            // Output(a+c) - (1,0,1) - YouTube + TikTok
+            // Output(b+c) - (0,1,1) - Facebook + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
+            if (wantTikTok) {
+                if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
+                if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            }
+
             try {
-                cam.startStream(url)
+                // a - YouTube - Stream 0
+                // Output(a), Output(a+b), Output(a+c), Output(a+b+c)
+                if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
+                // b - Facebook - Stream 1
+                // Output(b), Output(a+b), Output(b+c), Output(a+b+c)
+                if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
+                // c - TikTok RTMP - Stream 2
+                // Output(c), Output(a+c), Output(b+c), Output(a+b+c)
+                if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+
                 isLive = true
                 pendingLive = false
-                Log.e("JSTV_STREAM", "Started real stream to: $url")
                 try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
                 Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
             } catch (t: Throwable) {
-                Log.e("JSTV_STREAM", "startRealStream failed: $t")
                 isLive = false; pendingLive = false
                 isEncoderPrepared = false
                 Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
             }
-        } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startRealStream outer failed: $t") }
+        } catch (t: Throwable) { pendingLive = false }
     }
 }
 
@@ -394,17 +428,18 @@ private fun startRealStream() {
     try {
         pendingLive = false
         isLive = false
-        try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+        // Stop a, b, c - all outputs
+        try { rtmpCamera?.stopStream(MultiType.RTMP, 0) } catch (e: Exception) {} // a
+        try { rtmpCamera?.stopStream(MultiType.RTMP, 1) } catch (e: Exception) {} // b
+        try { rtmpCamera?.stopStream(MultiType.RTMP, 2) } catch (e: Exception) {} // c
         try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
         isEncoderPrepared = false
         isStartingPreview = false
         runOnUiThread {
             try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-            try { webView.evaluateJavascript("onJstvStopped();", null) } catch (e: Exception) {}
+            try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
         }
-    } catch (e: Exception) {
-        Log.e("JSTV_STREAM", "stopRealStream failed: $e")
-    }
+    } catch (e: Exception) {}
 }
     inner class JsBridge {
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
