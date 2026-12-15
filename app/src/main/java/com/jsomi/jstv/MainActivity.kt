@@ -145,35 +145,35 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (e: Exception) {}
     }
 
-    // REAL CONNECTION - JSTV - no fake
-    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { if (!wantFb) return@runOnUiThread; fbConnected = true; Log.e("JSTV_STREAM", "Facebook REAL connected"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "Facebook failed: $reason"); fbConnected = false; if (wantFb) Toast.makeText(this, "Facebook failed: $reason - Login again", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-    override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { fbConnected = false; if (isLive && !fbConnected && !ytConnected && !tiktokConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
-    override fun onAuthError() { runOnUiThread { isLive = false; pendingLive = false; fbConnected = false; Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() {}
-    private val secondChecker = object : ConnectChecker {
-        override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting YT: $url") }
-        override fun onConnectionSuccess() { runOnUiThread { if (!wantYt) return@runOnUiThread; ytConnected = true; Log.e("JSTV_STREAM", "YouTube REAL connected"); onAnyRealConnected() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "YouTube failed: $reason"); ytConnected = false; if (wantYt) Toast.makeText(this@MainActivity, "YouTube failed: $reason", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onNewBitrate(bitrate: Long) {}
-        override fun onDisconnect() { runOnUiThread { ytConnected = false; if (isLive && !fbConnected && !ytConnected && !tiktokConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onAuthError() { runOnUiThread { if (wantYt) Toast.makeText(this@MainActivity, "YouTube AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; ytConnected = false; safeJs("onRealFailed();") } }
-        override fun onAuthSuccess() {}
-    }
-    // c - TikTok RTMP - Output(c) = (0,0,1)
-    // Output(a+c) - (1,0,1), Output(b+c) - (0,1,1), Output(a+b+c) - (1,1,1)
-    private val thirdChecker = object : ConnectChecker {
-        override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting TikTok: $url") }
-        override fun onConnectionSuccess() { runOnUiThread { if (!wantTikTok) return@runOnUiThread; tiktokConnected = true; Log.e("JSTV_STREAM", "TikTok REAL connected"); onAnyRealConnected() } }
-        override fun onConnectionFailed(reason: String) { runOnUiThread { Log.e("JSTV_STREAM", "TikTok failed: $reason"); tiktokConnected = false; if (wantTikTok) Toast.makeText(this@MainActivity, "TikTok failed: $reason", Toast.LENGTH_LONG).show(); if (pendingLive && !fbConnected && !ytConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onNewBitrate(bitrate: Long) {}
-        override fun onDisconnect() { runOnUiThread { tiktokConnected = false; if (isLive && !fbConnected && !ytConnected && !tiktokConnected) { isLive = false; pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onAuthError() { runOnUiThread { if (wantTikTok) Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Check RTMP", Toast.LENGTH_LONG).show(); isLive = false; pendingLive = false; tiktokConnected = false; safeJs("onRealFailed();") } }
-        override fun onAuthSuccess() {}
-    }
-
+    
+// REAL CONNECTION - JSTV - 1 camera, 1 checker for all destinations
+override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
+override fun onConnectionSuccess() { runOnUiThread {
+    // Mark whichever destination we actually started
+    if (wantFb) fbConnected = true
+    if (wantYt) ytConnected = true
+    if (wantTikTok) tiktokConnected = true
+    Log.e("JSTV_STREAM", "REAL connected")
+    onAnyRealConnected()
+} }
+override fun onConnectionFailed(reason: String) { runOnUiThread {
+    Log.e("JSTV_STREAM", "Failed: $reason")
+    fbConnected = false; ytConnected = false; tiktokConnected = false
+    Toast.makeText(this, "Stream failed: $reason - Login again", Toast.LENGTH_LONG).show()
+    if (pendingLive) { pendingLive = false; safeJs("onRealFailed();") }
+} }
+override fun onNewBitrate(bitrate: Long) {}
+override fun onDisconnect() { runOnUiThread {
+    fbConnected = false; ytConnected = false; tiktokConnected = false
+    if (isLive) { isLive = false; pendingLive = false; safeJs("onRealFailed();") }
+} }
+override fun onAuthError() { runOnUiThread {
+    isLive = false; pendingLive = false
+    fbConnected = false; ytConnected = false; tiktokConnected = false
+    Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show()
+    safeJs("onRealFailed();")
+} }
+override fun onAuthSuccess() {}
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
         if (!pendingLive || isLive) return
@@ -323,27 +323,7 @@ dialogView.webViewClient = object : WebViewClient() {
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-            private fun startCameraPreview() {
-        if (isStartingPreview) return
-        try {
-            if (!hasPermissions()) return
-             if (rtmpCamera == null) {
-              rtmpCamera = RtmpCamera2(openGlView, this)
-            }
-            val cam = rtmpCamera ?: return
-            if (cam.isStreaming) return
-            if (cam.isOnPreview) return
-            isStartingPreview = true
-            openGlView.visibility = View.VISIBLE
-            if (!isEncoderPrepared) {
-                if (!cam.prepareAudio()) { Log.e("JSTV_STREAM", "prepareAudio failed"); isStartingPreview = false; return }
-                if (!cam.prepareVideo(1280, 720, 30, 1500 * 1024, CameraHelper.getCameraOrientation(this))) { Log.e("JSTV_STREAM", "prepareVideo 1280x720 failed"); isStartingPreview = false; return }
-                isEncoderPrepared = true
-            }
-            cam.startPreview(currentFacing, 1280, 720, 30, CameraHelper.getCameraOrientation(this))
-            isStartingPreview = false
-        } catch (t: Throwable) { Log.e("JSTV_STREAM", "startCameraPreview failed: $t"); isStartingPreview = false; if (!pendingLive && !isLive) openGlView.postDelayed({ startCameraPreview() }, 1000) }
-    }    
+             
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
     // a = YouTube, b = Facebook, c = TikTok RTMP
