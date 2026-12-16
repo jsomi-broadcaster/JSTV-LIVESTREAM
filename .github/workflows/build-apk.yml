@@ -12,19 +12,28 @@ jobs:
           java-version: 17
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Restore Fixed Debug Keystore from Secret
+      - name: Restore Fixed Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/.android/debug.keystore
+          key: fixed-debug-keystore-v1
+      - name: Create Debug Keystore if missing
         run: |
-          mkdir -p ~/.config/.android
-          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.config/.android/debug.keystore
-          ls -l ~/.config/.android/debug.keystore
-
+          if [ ! -f ~/.config/.android/debug.keystore ]; then
+            mkdir -p ~/.config/.android
+            keytool -genkey -v -keystore ~/.config/.android/debug.keystore -storepass android -alias AndroidDebugKey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Using locked keystore - SHA will NOT change"
+          fi
       - name: Get SHA1
         run: gradle signingReport
-
+      - name: Upload debug keystore as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-keystore-backup
+          path: ~/.config/.android/debug.keystore
       - name: Build APK
         run: gradle assembleDebug --stacktrace
-
       - uses: actions/upload-artifact@v4
         with:
           name: JSTV-APK
