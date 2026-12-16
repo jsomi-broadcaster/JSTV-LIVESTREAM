@@ -775,6 +775,17 @@ if (firstUrl.isNotEmpty()) {
         function openComments(){document.getElementById('commentsPage').style.display='block'}
         function closeComments(){document.getElementById('commentsPage').style.display='none'}
         try{restoreKeys();renderHistory();refreshPlatformUI();showWidgetTab('title');renderFileList();setupRemoveX()}catch(e){if(window.Android)Android.onJsError('init:'+e.message)}
+        function addLogoutButtons(){
+  document.querySelectorAll('button').forEach(b=>{
+    if(b.innerText.includes('ADD FACEBOOK') && !document.getElementById('logoutFbBtn')){
+      let nb=document.createElement('button'); nb.id='logoutFbBtn'; nb.innerText='LOG OUT FACEBOOK - SWITCH ACCOUNT'; nb.style='width:100%;background:#ff3333;color:#fff;padding:14px;border-radius:20px;margin-top:10px;font-weight:bold'; nb.onclick=function(){ if(window.Android) Android.logoutFacebook(); }; b.parentNode.appendChild(nb);
+    }
+    if(b.innerText.includes('ADD YOUTUBE') && !document.getElementById('logoutYtBtn')){
+      let nb=document.createElement('button'); nb.id='logoutYtBtn'; nb.innerText='LOG OUT YOUTUBE - SWITCH ACCOUNT'; nb.style='width:100%;background:#333;color:#fff;padding:14px;border-radius:20px;margin-top:10px;font-weight:bold'; nb.onclick=function(){ if(window.Android) Android.logoutYouTube(); }; b.parentNode.appendChild(nb);
+    }
+  });
+}
+setInterval(addLogoutButtons, 2000);
                 </script>
         <button onclick="if(window.Android) Android.logoutFacebook();">Log Out Facebook</button>
         <button onclick="if(window.Android) Android.logoutYouTube();">Log Out YouTube</button>
