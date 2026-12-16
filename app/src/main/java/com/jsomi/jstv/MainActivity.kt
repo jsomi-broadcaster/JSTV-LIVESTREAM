@@ -239,11 +239,11 @@ override fun onAuthSuccess() {}
     private fun pasteKeyFromClipboard() { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; if (txt.isBlank()) { Toast.makeText(this, "Clipboard empty", Toast.LENGTH_LONG).show(); return }; studioKeyInput.setText(txt); studioKeyInput.setSelection(txt.length); Toast.makeText(this, "Pasted", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(this, "Paste failed", Toast.LENGTH_LONG).show() } }
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
-   @JavascriptInterface
-fun logoutFacebook() { try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); prefs().edit().remove("fb_user_token").remove("fb_page_token").remove("fb_page_id").apply(); fbUserToken=""; fbPageToken=""; fbPageId=""; runOnUiThread { Toast.makeText(this, "Facebook Logged Out - Tap ADD FACEBOOK to switch account", Toast.LENGTH_LONG).show(); safeJs("refreshPlatformUI();") } } catch(e: Exception) {} }
+    @JavascriptInterface
+fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
 
 @JavascriptInterface
-fun logoutYouTube() { try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); prefs().edit().remove("yt_token").apply(); runOnUiThread { Toast.makeText(this, "YouTube Logged Out", Toast.LENGTH_LONG).show(); safeJs("refreshPlatformUI();") } } catch(e: Exception) {} }
+fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
 
 @JavascriptInterface
 fun logoutTikTok() { try { prefs().edit().remove("tiktok_key").apply(); runOnUiThread { Toast.makeText(this, "TikTok Cleared", Toast.LENGTH_LONG).show(); safeJs("refreshPlatformUI();") } } catch(e: Exception) {} }
@@ -314,25 +314,6 @@ fun logoutTikTok() { try { prefs().edit().remove("tiktok_key").apply(); runOnUiT
     }
 
     
-    fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
-    fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
-    private fun createYtLiveJstv(onReady: () -> Unit) {
-        val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-        val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
-        httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
-            val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-            if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-            val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
-            httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
-                val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
-                if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-                val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
-                if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-                ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
-                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
-            }
-        }
-    }
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
