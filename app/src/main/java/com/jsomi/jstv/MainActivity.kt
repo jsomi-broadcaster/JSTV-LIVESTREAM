@@ -769,8 +769,11 @@ if (firstUrl.isNotEmpty()) {
         function openComments(){document.getElementById('commentsPage').style.display='block'}
         function closeComments(){document.getElementById('commentsPage').style.display='none'}
         try{restoreKeys();renderHistory();refreshPlatformUI();showWidgetTab('title');renderFileList();setupRemoveX()}catch(e){if(window.Android)Android.onJsError('init:'+e.message)}
-        
-        </script></body></html>
+                </script>
+        <button onclick="if(window.Android) Android.logoutFacebook();">Log Out Facebook</button>
+        <button onclick="if(window.Android) Android.logoutYouTube();">Log Out YouTube</button>
+        <button onclick="if(window.Android) Android.logoutTikTok();">Log Out TikTok</button>
+        </body></html>
         """.trimIndent()
        webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
     } catch (e: Throwable) {
