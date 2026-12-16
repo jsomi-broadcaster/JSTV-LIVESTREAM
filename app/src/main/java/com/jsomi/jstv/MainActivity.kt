@@ -242,7 +242,7 @@ override fun onAuthSuccess() {}
     private fun tryPauseResume(pause: Boolean) { val cam = rtmpCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = rtmpCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
-            private fun showOAuth(url: String, onToken: (String) -> Unit) {
+                private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
         dialogView.settings.domStorageEnabled = true
@@ -267,6 +267,12 @@ override fun onAuthSuccess() {}
         }
         dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
+            @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
+            override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
+            override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
+        }
+        dialogView.webChromeClient = WebChromeClient(); dialogView.loadUrl(url); dlg.show()
+    }
             @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
             override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
             override fun doUpdateVisitedHistory(view: WebView?, u: String?, isReload: Boolean) { if (u != null) handleUrl(u) }
