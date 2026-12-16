@@ -503,7 +503,12 @@ if (firstUrl.isNotEmpty()) {
         root.addView(openGlView, FrameLayout.LayoutParams(-1, -1))
         webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.setLayerType(View.LAYER_TYPE_HARDWARE, null); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
         root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
-        studioContainer.setBackgroundColor(Color.TRANSPARENT)
+        studioContainer = FrameLayout(this); studioContainer.visibility = View.GONE; studioContainer.setBackgroundColor(Color.TRANSPARENT)
+        studioWebView = WebView(this)
+        studioKeyInput = EditText(this)
+        studioContainer.addView(studioWebView, FrameLayout.LayoutParams(-1, -1))
+        studioContainer.addView(studioKeyInput, FrameLayout.LayoutParams(-1, -2))
+        root.addView(studioContainer, FrameLayout.LayoutParams(-1, -1))
         val studioInner = LinearLayout(this); studioInner.orientation = LinearLayout.VERTICAL
         studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
         val topBar = LinearLayout(this); topBar.orientation = LinearLayout.VERTICAL; topBar.setBackgroundColor(Color.BLACK); topBar.setPadding(12, 12, 12, 8)
