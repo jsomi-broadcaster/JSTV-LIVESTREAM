@@ -327,13 +327,19 @@ dialogView.webViewClient = object : WebViewClient() {
       private fun startCameraPreview() {
     try {
         val cam = rtmpCamera ?: return
-        if (!cam.isStreaming) {
-            cam.startPreview()
-        }
-    } catch (e: Exception) {
-        Log.e("JSTV", "startCameraPreview failed: ${e.message}")
-    }
-}       
+        if (isStartingPreview) return
+        isStartingPreview = true
+        try {
+            if (!isEncoderPrepared) {
+                try { cam.prepareVideo(1280, 720, 30) } catch (_: Throwable) {}
+                try { cam.prepareAudio() } catch (_: Throwable) {}
+                isEncoderPrepared = true
+            }
+            if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
+        } catch (_: Throwable) {}
+        isStartingPreview = false
+    } catch (_: Throwable) {}
+}
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
     // a = YouTube, b = Facebook, c = TikTok RTMP
