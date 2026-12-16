@@ -242,8 +242,15 @@ override fun onAuthSuccess() {}
     private fun tryPauseResume(pause: Boolean) { val cam = rtmpCamera ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = rtmpCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
-        private fun showOAuth(url: String, onToken: (String) -> Unit) { try { val tabs = androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build(); tabs.launchUrl(this, Uri.parse(url)); Toast.makeText(this, "Login opened inside JSTV - complete login to return", Toast.LENGTH_LONG).show() } catch (e: Exception) { val dialogView = WebView(this); dialogView.settings.javaScriptEnabled = true; dialogView.settings.domStorageEnabled = true; dialogView.loadUrl(url); android.app.AlertDialog.Builder(this).setView(dialogView).setNegativeButton("CANCEL") { d, _ -> d.dismiss() }.show() }; return }
-        dialogView.settings.javaScriptEnabled = true; dialogView.settings.domStorageEnabled = true; dialogView.settings.databaseEnabled = true; dialogView.settings.javaScriptCanOpenWindowsAutomatically = true; dialogView.settings.loadWithOverviewMode = true; dialogView.settings.useWideViewPort = true
+            private fun showOAuth(url: String, onToken: (String) -> Unit) {
+        val dialogView = WebView(this)
+        dialogView.settings.javaScriptEnabled = true
+        dialogView.settings.domStorageEnabled = true
+        dialogView.settings.databaseEnabled = true
+        dialogView.settings.javaScriptCanOpenWindowsAutomatically = true
+        dialogView.settings.loadWithOverviewMode = true
+        dialogView.settings.useWideViewPort = true
+        dialogView.settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         try { android.webkit.CookieManager.getInstance().setAcceptCookie(true); android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(dialogView, true) } catch (e: Exception) {}
         dialogView.isFocusable = true; dialogView.isFocusableInTouchMode = true
         val dlg = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
@@ -258,8 +265,7 @@ override fun onAuthSuccess() {}
             if (u.startsWith(FB_REDIRECT) || u.startsWith(GOOGLE_REDIRECT) || u.contains("access_token=")) { tokenHandled = true; try { dlg.dismiss() } catch (e: Exception) {}; onToken(u.substringAfter("#", u)); return true }
             return false
         }
-        
-dialogView.webViewClient = object : WebViewClient() {
+        dialogView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { return handleUrl(request?.url.toString()) }
             @Deprecated("Deprecated") override fun shouldOverrideUrlLoading(view: WebView?, u: String?): Boolean { return handleUrl(u ?: "") }
             override fun onPageStarted(view: WebView?, u: String?, fav: android.graphics.Bitmap?) { if (u != null) handleUrl(u) }
