@@ -751,7 +751,10 @@ if (firstUrl.isNotEmpty()) {
         
         </script></body></html>
         """.trimIndent()
-        webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
+       webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
+    } catch (e: Throwable) {
+        Log.e("JSTV_STREAM", "onCreate failed", e)
+    }
     }
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
