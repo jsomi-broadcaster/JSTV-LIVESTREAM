@@ -501,20 +501,17 @@ if (firstUrl.isNotEmpty()) {
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    super.onCreate(savedInstanceState)
+    try {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
-        try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (e: Exception) {}
+        try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (_: Throwable) {}
         val root = FrameLayout(this)
         openGlView = OpenGlView(this); openGlView.keepScreenOn = true; openGlView.visibility = View.VISIBLE; openGlView.setZOrderMediaOverlay(true); openGlView.setZOrderOnTop(false)
         root.addView(openGlView, FrameLayout.LayoutParams(-1, -1))
         webView = WebView(this); webView.setBackgroundColor(Color.TRANSPARENT); webView.setLayerType(View.LAYER_TYPE_HARDWARE, null); webView.keepScreenOn = true; webView.isClickable = true; webView.isFocusable = true; webView.isFocusableInTouchMode = true
         root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
         studioContainer = FrameLayout(this); studioContainer.visibility = View.GONE; studioContainer.setBackgroundColor(Color.TRANSPARENT)
-        studioWebView = WebView(this)
-        studioKeyInput = EditText(this)
-        studioContainer.addView(studioWebView, FrameLayout.LayoutParams(-1, -1))
-        studioContainer.addView(studioKeyInput, FrameLayout.LayoutParams(-1, -2))
-        root.addView(studioContainer, FrameLayout.LayoutParams(-1, -1))
         val studioInner = LinearLayout(this); studioInner.orientation = LinearLayout.VERTICAL
         studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
         val topBar = LinearLayout(this); topBar.orientation = LinearLayout.VERTICAL; topBar.setBackgroundColor(Color.BLACK); topBar.setPadding(12, 12, 12, 8)
@@ -544,8 +541,8 @@ if (firstUrl.isNotEmpty()) {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        rtmpCamera = RtmpCamera2(openGlView, this)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) openGlView.post { startCameraPreview() }
+        // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
+        try { rtmpCamera = RtmpCamera2(openGlView, this) } catch (e: Throwable) { Log.e("JSTV_STREAM", "RtmpCamera2 failed", e); rtmpCamera = null }
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
