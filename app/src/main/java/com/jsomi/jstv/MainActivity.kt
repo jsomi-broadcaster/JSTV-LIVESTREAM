@@ -275,7 +275,7 @@ override fun onAuthSuccess() {}
         dialogView.webChromeClient = WebChromeClient(); dialogView.loadUrl(url); dlg.show()
     }
     private fun loginFacebookJstv() {
-        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&response_type=token&scope=public_profile,email,pages_manage_posts"
+        val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&response_type=token&scope=public_profile,email,pages_manage_posts,pages_read_engagement,publish_video"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesJstv(token) } }
     }
     private fun fetchFbPagesJstv(userToken: String) {
