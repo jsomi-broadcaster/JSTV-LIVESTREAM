@@ -23,6 +23,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import android.webkit.WebView
 import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
+import android.webkit.PermissionRequest
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -554,7 +555,7 @@ if (firstUrl.isNotEmpty()) {
         webView.settings.javaScriptEnabled = true; webView.settings.domStorageEnabled = true; webView.settings.databaseEnabled = true; webView.settings.mediaPlaybackRequiresUserGesture = false; webView.settings.allowFileAccess = true
                 webView.webViewClient = object : WebViewClient() { override fun onPageFinished(view: WebView?, url: String?) { super.onPageFinished(view, url); webView.postDelayed({ restoreLoginSession() }, 500) } override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean { val url = request?.url.toString(); if (url.contains("accounts.google.com") || url.contains("oauth") || url.contains("signin") || url.contains("google.com") || url.contains("facebook.com") || url.contains("fb.com")) { return false }; return false } }
         webView.webChromeClient = object : WebChromeClient() {
-           override fun onPermissionRequest(request: PermissionRequest?) {
+           override fun onPermissionRequest(request: PermissionRequest) {
     request?.grant(request.resources)
 }
             override fun onConsoleMessage(msg: ConsoleMessage?): Boolean { Log.e("JSTV-JS", "${msg?.message()} - ${msg?.sourceId()}:${msg?.lineNumber()}"); return true }
