@@ -239,9 +239,14 @@ override fun onAuthSuccess() {}
     private fun pasteKeyFromClipboard() { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; if (txt.isBlank()) { Toast.makeText(this, "Clipboard empty", Toast.LENGTH_LONG).show(); return }; studioKeyInput.setText(txt); studioKeyInput.setSelection(txt.length); Toast.makeText(this, "Pasted", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(this, "Paste failed", Toast.LENGTH_LONG).show() } }
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
-   @JavascriptInterface fun logoutFacebook() { prefs.edit().remove("fb_page_token").apply(); prefs.edit().remove("fb_page_id").apply(); runOnUiThread { webView.evaluateJavascript("onJstvFbRemoved();", null) } }
-@JavascriptInterface fun logoutYouTube() { prefs.edit().remove("yt_token").apply(); runOnUiThread { webView.evaluateJavascript("onJstvYtRemoved();", null) } }
-@JavascriptInterface fun logoutTikTok() { prefs.edit().remove("tiktok_rtmp").apply(); runOnUiThread { webView.evaluateJavascript("onJstvTiktokRemoved();", null) } }
+   @JavascriptInterface
+fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
+
+@JavascriptInterface
+fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
+
+@JavascriptInterface
+fun logoutTikTok() { try { prefs().edit().remove("tiktok_key").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvTikRemoved();", null); runOnUiThread { Toast.makeText(this, "TikTok logged out - login with another account", Toast.LENGTH_SHORT).show(); safeJs("refreshPlatformUI();") } } catch(e: Exception) {} }
 
     private fun createYtLiveJstv(onReady: () -> Unit) {
     val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
