@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var overlayScrollTv: TextView? = null
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
-    private val GOOGLE_CLIENT_ID = "963989598148-7d0spfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
+    private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
     private val FB_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
     private val GOOGLE_REDIRECT = "https://jsomi-broadcaster.github.io/JSTV-LIVESTREAM/login_success.html"
     private var fbPageId = ""
