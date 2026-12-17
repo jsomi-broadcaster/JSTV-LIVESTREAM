@@ -765,7 +765,8 @@ if (firstUrl.isNotEmpty()) {
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){onRealFailed()}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
-        function endLive(){if(!isLive)return;if(!confirm('End live and save this stream?'))return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';alert('Live ended and saved. Check Facebook Page Videos.')}
+        function endLive(){if(!isLive)return;if(!confirm('End live and save this stream?'))return;if(window.Android)Android.stopLive();let mins=Math.round((Date.now()-liveStartTime)/60000);saveLiveHistory(liveDests,mins);isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';alert('Live ended and saved in JSTV. Check ' + liveDests.join(' • '))}
+        alert(all.map(function(l,i){return (i+1)+'. '+l.title+' - '+l.date+' - '+l.dests.join(' • ')}).join('\n'));}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
         function renderHistory(){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}let el=document.getElementById('historyListQuick');if(!el)return;if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet on this phone.</p>';return}el.innerHTML=h.map(x=>'<div class="card"><b>'+escHtml(x.date)+'</b><br>'+escHtml(x.dests)+'<br>'+x.mins+' min (This phone only)</div>').join('')}
         function openQuick(){renderHistory();document.getElementById('quickPanel').style.display='block'}
@@ -788,6 +789,14 @@ if (firstUrl.isNotEmpty()) {
   });
 }
 setInterval(addLogoutButtons, 2000);
+function saveLiveToJstv(title){
+var all=[]; try{all=JSON.parse(safeGet('jstv_saved_lives','[]'))}catch(e){}
+all.unshift({title:title||'JSTV Live',date:new Date().toLocaleString(),dests:liveDests.slice(0)});
+safeSet('jstv_saved_lives',JSON.stringify(all));}
+function showJstvSavedLives(){
+var all=[]; try{all=JSON.parse(safeGet('jstv_saved_lives','[]'))}catch(e){}
+if(!all.length){alert('No JSTV lives saved yet');return}
+alert(all.map(function(l,i){return (i+1)+'. '+l.title+' - '+l.date+' - '+l.dests.join(' • ')}).join('\n'));}
                 </script></body></html>
         """.trimIndent()
        webView.loadDataWithBaseURL("https://jsomi-broadcaster.github.io/", html, "text/html", "UTF-8", null)
