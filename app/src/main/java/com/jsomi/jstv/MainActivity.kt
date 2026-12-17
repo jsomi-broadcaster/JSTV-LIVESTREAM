@@ -317,7 +317,7 @@ override fun onAuthSuccess() {}
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
             val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
             Log.e("JSTV_STREAM", "FB live_videos: $body")
-            if (url.isEmpty()) { Toast.makeText(this, "Facebook rejected: $body", Toast.LENGTH_LONG).show(); fbJstvUrl = ""; onReady(); return@httpPost }
+            if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; onReady(); return@httpPost }
             fbJstvUrl = url; onReady()
         }
     }
