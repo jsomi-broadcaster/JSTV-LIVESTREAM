@@ -382,25 +382,6 @@ private fun showCountdownThenStart(onDone: () -> Unit) {
     }
     handler.post(runnable)
 }
-private fun endLiveWithDelay() {
-    if (!isLive) return
-    Toast.makeText(this, "Ending live...", Toast.LENGTH_SHORT).show()
-    Handler(Looper.getMainLooper()).postDelayed({
-        try { multiStreamer?.stopStream() } catch (_: Exception) {}
-        try { rtmpCamera?.stopStream() } catch (_: Exception) {}
-        try { rtmpCamera?.stopPreview() } catch (_: Exception) {}
-        isLive = false
-        pendingLive = false
-        AlertDialog.Builder(this)
-            .setTitle("Live session has ended")
-            .setMessage("Your live session has ended on all destinations.")
-            .setCancelable(false)
-            .setPositiveButton("OK") { d, _ ->
-                d.dismiss()
-                try { startCameraPreview() } catch (_: Exception) {}
-            }.show()
-    }, 3000)
-}
 private fun logoutAllDestinations() {
     try { getSharedPreferences("jstv_live", MODE_PRIVATE).edit().clear().apply() } catch (_: Throwable) {}
     try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}
@@ -596,23 +577,16 @@ multiStreamer = multi
     if (!isLive && !pendingLive) return
     pendingLive = false
 
-    // 1. Inform streamer FIRST - before we cut anything
     runOnUiThread {
         try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
         try { webView.evaluateJavascript("onRealEnding();", null) } catch (e: Exception) {}
     }
 
-    // 2. Stop in background - so UI doesn't freeze / hang
     Thread {
         try {
-            // 2a. Stop destinations FIRST - send END to Facebook + YouTube + TikTok
             try { multiStreamer?.stop() } catch (e: Exception) {}
             try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-
-            // 2b. Give destinations 2 seconds to close cleanly
-            try { Thread.sleep(2000) } catch (e: Exception) {}
-
-            // 2c. Then stop preview
+            try { Thread.sleep(3000) } catch (e: Exception) {}
             try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
 
             isLive = false
@@ -620,28 +594,31 @@ multiStreamer = multi
             isStartingPreview = false
             multiStreamer = null
 
-            // 3. Inform streamer - DONE, and destinations
             runOnUiThread {
-                try { Toast.makeText(this, "Live ended on all destinations", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-                try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+                try {
+                    AlertDialog.Builder(this)
+                        .setTitle("Live session has ended")
+                        .setMessage("Your live session has ended on all destinations.")
+                        .setCancelable(false)
+                        .setPositiveButton("OK") { d, _ ->
+                            d.dismiss()
+                            try { startCameraPreview() } catch (_: Exception) {}
+                            try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+                        }.show()
+                } catch (_: Exception) {}
             }
         } catch (e: Exception) {
             isLive = false
             runOnUiThread {
-                try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+                try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
             }
         }
     }.start()
 }
-inner class JsBridge {
-           @JavascriptInterface
-fun logoutFacebook() { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this@MainActivity, "Facebook logged out - login with another account", Toast.LENGTH_SHORT).show() }
-
-@JavascriptInterface
-fun logoutYouTube() { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this@MainActivity, "YouTube logged out - login with another account", Toast.LENGTH_SHORT).show() }
-
-@JavascriptInterface
-fun logoutTikTok() { try { prefs().edit().remove("tiktok_key").apply(); android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush(); webView.evaluateJavascript("onJstvTikRemoved();", null); runOnUiThread { Toast.makeText(this@MainActivity, "TikTok logged out - login with another account", Toast.LENGTH_SHORT).show(); safeJs("refreshPlatformUI();") } } catch(e: Exception) {} }
+inner class JsBridge { 
+        @JavascriptInterface fun logoutFacebook() { runOnUiThread { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; logoutAllDestinations() } }
+        @JavascriptInterface fun logoutYouTube() { runOnUiThread { ytAccessToken = ""; logoutAllDestinations() } }
+        @JavascriptInterface fun logoutTikTok() { runOnUiThread { logoutAllDestinations() } }
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
