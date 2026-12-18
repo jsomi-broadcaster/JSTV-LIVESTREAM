@@ -1,6 +1,8 @@
 package com.jsomi.jstv
 import android.Manifest
 import android.content.ClipboardManager
+import com.facebook.login.LoginManager
+import com.facebook.AccessToken
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -384,8 +386,8 @@ private fun showCountdownThenStart(onDone: () -> Unit) {
 }
 private fun logoutAllDestinations() {
     try { getSharedPreferences("jstv_live", MODE_PRIVATE).edit().clear().apply() } catch (_: Throwable) {}
-    try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}
-    try { com.facebook.AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
+    try { LoginManager.getInstance().logOut() } catch (_: Throwable) {}
+try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     try {
         val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
         client.signOut()
@@ -394,62 +396,12 @@ private fun logoutAllDestinations() {
     try { android.webkit.CookieManager.getInstance().removeAllCookies(null) } catch (_: Throwable) {}
     wantFb = false; fbConnected = false
     wantYt = false; ytConnected = false
-    wantTiktok = false; tiktokConnected = false
+    wantTikTok = false; tiktokConnected = false
     isLive = false
     pendingLive = false
-    try { updateDestinationUI() } catch (_: Throwable) {}
+    try { webView.evaluateJavascript("onLogoutAll();", null) } catch (_: Throwable) {}
     Toast.makeText(this, "All destinations logged out", Toast.LENGTH_SHORT).show()
-}
-private fun setupStreamOverlays() {
-    try {
-        val cam = rtmpCamera ?: return
-        val gl = cam.glInterface ?: return
-        gl.clearMediaObjects()
-
-        // 1. LOGO - JSTV text top-left
-        if (showLogoOnStream) {
-            val logo = com.pedro.encoder.input.gl.render.objects.TextObject(
-                streamLogo, 60f,
-                android.graphics.Color.WHITE,
-                20f, 30f
-            )
-            gl.addMediaObject(logo)
-        }
-        // 2. TITLE - Mtume Kevin Liyayi
-        if (showTitleOnStream) {
-            val title = com.pedro.encoder.input.gl.render.objects.TextObject(
-                streamTitle, 48f,
-                android.graphics.Color.WHITE,
-                20f, 100f
-            )
-            gl.addMediaObject(title)
-            val sub = com.pedro.encoder.input.gl.render.objects.TextObject(
-                streamSubtitle, 32f,
-                android.graphics.Color.YELLOW,
-                20f, 160f
-            )
-            gl.addMediaObject(sub)
-        }
-        // 3. HEADING - SUNDAY SERVICE LIVE
-        if (showHeadingOnStream) {
-            val heading = com.pedro.encoder.input.gl.render.objects.TextObject(
-                streamHeading, 55f,
-                android.graphics.Color.RED,
-                20f, 620f
-            )
-            gl.addMediaObject(heading)
-        }
-        // 4. SCROLL - bottom text
-        if (showScrollOnStream) {
-            val scroll = com.pedro.encoder.input.gl.render.objects.TextObject(
-                streamScroll, 32f,
-                android.graphics.Color.WHITE,
-                20f, 680f
-            )
-            gl.addMediaObject(scroll)
-        }
-    } catch (_: Throwable) {}
-}
+} 
       
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
