@@ -1,17 +1,28 @@
 package com.jsomi.jstv
 
-import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.common.ConnectChecker
+import com.pedro.library.rtmp.RtmpCamera1
 import com.pedro.library.view.OpenGlView
 
 class MultiStreamer(
     private val preview: OpenGlView
 ) {
-    private val fbCamera = RtmpCamera2(preview, null)
-    private val ytCamera = RtmpCamera2(preview, null)
-    private val ttCamera = RtmpCamera2(preview, null)
+    private val dummyChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() {}
+        override fun onConnectionFailed(reason: String) {}
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() {}
+        override fun onAuthError() {}
+        override fun onAuthSuccess() {}
+    }
+
+    private val fbCamera = RtmpCamera1(preview, dummyChecker)
+    private val ytCamera = RtmpCamera1(preview, dummyChecker)
+    private val ttCamera = RtmpCamera1(preview, dummyChecker)
 
     fun start(urls: List<String>) {
-        // urls[0]=YouTube, urls[1]=Facebook, urls[2]=TikTok - any order
+        // urls[0]=YouTube, urls[1]=Facebook, urls[2]=TikTok
         urls.forEachIndexed { index, url ->
             if (url.isEmpty()) return@forEachIndexed
             val cam = when(index) {
