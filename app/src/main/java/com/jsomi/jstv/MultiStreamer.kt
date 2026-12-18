@@ -17,28 +17,28 @@ class MultiStreamer(
         override fun onAuthSuccess() {}
     }
 
-    // 1 CAMERA ONLY - streams to 1 restream URL, restream splits to YT + FB + TikTok
-    private val camera = RtmpCamera1(preview, dummyChecker)
-    private var overlayTitle: String = "JSTV LIVE"
+    // 1 physical camera, 3 encoders - direct, no overlay, no server
+    private val ytCamera = RtmpCamera1(preview, dummyChecker)
+    private val fbCamera = RtmpCamera1(preview, dummyChecker)
+    private val ttCamera = RtmpCamera1(preview, dummyChecker)
 
-    fun setTitle(title: String) { overlayTitle = title }
+    fun startNamed(ytUrl: String, fbUrl: String, ttUrl: String) {
+        if (ytUrl.isNotEmpty()) startOne(ytCamera, ytUrl)
+        if (fbUrl.isNotEmpty()) startOne(fbCamera, fbUrl)
+        if (ttUrl.isNotEmpty()) startOne(ttCamera, ttUrl)
+    }
 
-    fun start(urls: List<String>) {
-        // urls[0] = single Restream.io URL (or single destination if you only tick 1)
-        val url = urls.firstOrNull { it.isNotEmpty() } ?: return
+    private fun startOne(cam: RtmpCamera1, url: String) {
         try {
-            if (!camera.isOnPreview) camera.startPreview()
-            camera.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
-            camera.prepareAudio(128 * 1024, 44100, true, false, false)
-            // Overlay on THE camera that actually streams
-            try { camera.getGlInterface()?.setFilter(JstvOverlayFilter(preview.context, overlayTitle).filter) } catch (_: Exception) {}
-            camera.startStream(url)
-        } catch (e: Exception) {}
+            cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+            cam.prepareAudio(128 * 1024, 44100, true, false, false)
+            cam.startStream(url)
+        } catch (_: Exception) {}
     }
 
     fun stop() {
-        try { camera.getGlInterface()?.setFilter(com.pedro.encoder.input.gl.render.filters.NoFilterRender()) } catch (_: Exception) {}
-        try { camera.stopStream() } catch (_: Exception) {}
-        try { if (camera.isOnPreview) camera.stopPreview() } catch (_: Exception) {}
+        try { ytCamera.stopStream() } catch (_: Exception) {}
+        try { fbCamera.stopStream() } catch (_: Exception) {}
+        try { ttCamera.stopStream() } catch (_: Exception) {}
     }
 }
