@@ -3,27 +3,32 @@ package com.jsomi.jstv
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.ImageView
-import android.widget.TextView
-import com.pedro.encoder.input.gl.render.filters.ViewFilterRender
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
 
 class JstvOverlayFilter(context: Context, title: String) {
-    private val view: View = LayoutInflater.from(context).inflate(R.layout.view_stream_overlay, null, false)
-    val filter = ViewFilterRender(view)
+    val filter = ImageFilterRender()
     init {
-        val tv = view.findViewById<TextView>(R.id.overlayTitle)
-        val logo = view.findViewById<ImageView>(R.id.overlayLogo)
-        tv.text = title
+        // 1280x720 transparent canvas
+        val overlay = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(overlay)
+        // Logo top-left
         try {
-            val bmp: Bitmap? = BitmapFactory.decodeResource(context.resources, R.drawable.jstv_logo)
-            if (bmp != null) logo.setImageBitmap(bmp)
+            val logo = BitmapFactory.decodeResource(context.resources, R.drawable.jstv_logo)
+            if (logo != null) {
+                val scaled = Bitmap.createScaledBitmap(logo, 110, 110, true)
+                canvas.drawBitmap(scaled, 16f, 16f, null)
+            }
         } catch (_: Exception) {}
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
-        )
-        view.layout(0, 0, 1280, 720)
+        // Title next to logo
+        val paint = Paint()
+        paint.color = Color.WHITE
+        paint.textSize = 56f
+        paint.isFakeBoldText = true
+        paint.setShadowLayer(8f, 0f, 0f, Color.BLACK)
+        canvas.drawText(title, 150f, 90f, paint)
+        filter.setImage(overlay)
     }
 }
