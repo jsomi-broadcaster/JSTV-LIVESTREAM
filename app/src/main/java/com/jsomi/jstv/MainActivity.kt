@@ -338,11 +338,10 @@ override fun onAuthSuccess() {}
         isStartingPreview = true
         try {
             if (!isEncoderPrepared) {
-                try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 2, currentFacing, false, false) } catch (_: Throwable) {}
-                try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
-                isEncoderPrepared = true
-                try { rtmpCamera?.setFilter(JstvOverlayFilter(buildOverlayView())) } catch (_: Throwable) {}
-            }
+    try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0, true, true) } catch (_: Throwable) {}
+    try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
+    isEncoderPrepared = true
+}
             if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
         } catch (_: Throwable) {}
         isStartingPreview = false
