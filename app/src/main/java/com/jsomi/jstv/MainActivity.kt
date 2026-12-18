@@ -341,6 +341,7 @@ override fun onAuthSuccess() {}
     try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0) } catch (_: Throwable) {}
     try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
     isEncoderPrepared = true
+    try { rtmpCamera?.getGlInterface()?.setFilter(JstvOverlayFilter(this, "JSTV LIVE").filter) } catch (_: Throwable) {}
 }
             if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
         } catch (_: Throwable) {}
@@ -535,6 +536,7 @@ multiStreamer = multi
 
     Thread {
         try {
+            try { rtmpCamera?.getGlInterface()?.setFilter(null) } catch (_: Exception) {}
             try { multiStreamer?.stop() } catch (e: Exception) {}
             try { rtmpCamera?.stopStream() } catch (e: Exception) {}
             try { Thread.sleep(3000) } catch (e: Exception) {}
