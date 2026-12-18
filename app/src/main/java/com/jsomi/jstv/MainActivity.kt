@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var multiStreamer: MultiStreamer? = null
+    private var rtmpCamera: RtmpCamera2? = null
     // 1 camera only - rtmpCamera is the only encoder
     private var isLive = false
     private var pendingLive = false
