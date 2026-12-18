@@ -401,6 +401,24 @@ private fun endLiveWithDelay() {
             }.show()
     }, 3000)
 }
+private fun logoutAllDestinations() {
+    try { getSharedPreferences("jstv_live", MODE_PRIVATE).edit().clear().apply() } catch (_: Throwable) {}
+    try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}
+    try { com.facebook.AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
+    try {
+        val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
+        client.signOut()
+        client.revokeAccess()
+    } catch (_: Throwable) {}
+    try { android.webkit.CookieManager.getInstance().removeAllCookies(null) } catch (_: Throwable) {}
+    wantFb = false; fbConnected = false
+    wantYt = false; ytConnected = false
+    wantTiktok = false; tiktokConnected = false
+    isLive = false
+    pendingLive = false
+    try { updateDestinationUI() } catch (_: Throwable) {}
+    Toast.makeText(this, "All destinations logged out", Toast.LENGTH_SHORT).show()
+}
 private fun setupStreamOverlays() {
     try {
         val cam = rtmpCamera ?: return
