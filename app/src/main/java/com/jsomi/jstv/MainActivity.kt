@@ -329,16 +329,15 @@ override fun onAuthSuccess() {}
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-    
-      private fun startCameraPreview() {
+    private fun startCameraPreview() {
     try {
         val cam = rtmpCamera ?: return
         if (isStartingPreview) return
         isStartingPreview = true
         try {
             if (!isEncoderPrepared) {
-                try { cam.prepareVideo(1280, 720, 30) } catch (_: Throwable) {}
-                try { cam.prepareAudio() } catch (_: Throwable) {}
+                try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 2, currentFacing, false, false) } catch (_: Throwable) {}
+                try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
                 isEncoderPrepared = true
             }
             if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
@@ -346,6 +345,62 @@ override fun onAuthSuccess() {}
         isStartingPreview = false
     } catch (_: Throwable) {}
 }
+
+private fun flipCamera() {
+    try {
+        val cam = rtmpCamera ?: return
+        if (!cam.isOnPreview && !cam.isStreaming) return
+        cam.switchCamera()
+        currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+    } catch (_: Throwable) {}
+}
+private fun showCountdownThenStart(onDone: () -> Unit) {
+    val dialogView = TextView(this).apply {
+        text = "3"
+        textSize = 100f
+        gravity = android.view.Gravity.CENTER
+        setTextColor(android.graphics.Color.WHITE)
+        setBackgroundColor(android.graphics.Color.BLACK)
+        setPadding(100, 100, 100, 100)
+    }
+    val dialog = AlertDialog.Builder(this).setView(dialogView).setCancelable(false).create()
+    dialog.show()
+    var count = 3
+    val handler = Handler(Looper.getMainLooper())
+    val runnable = object : Runnable {
+        override fun run() {
+            if (count < 0) {
+                try { dialog.dismiss() } catch (_: Exception) {}
+                onDone()
+                return
+            }
+            dialogView.text = "$count"
+            count--
+            handler.postDelayed(this, 1000)
+        }
+    }
+    handler.post(runnable)
+}
+private fun endLiveWithDelay() {
+    if (!isLive) return
+    Toast.makeText(this, "Ending live...", Toast.LENGTH_SHORT).show()
+    Handler(Looper.getMainLooper()).postDelayed({
+        try { multiStreamer?.stopStream() } catch (_: Exception) {}
+        try { rtmpCamera?.stopStream() } catch (_: Exception) {}
+        try { rtmpCamera?.stopPreview() } catch (_: Exception) {}
+        isLive = false
+        pendingLive = false
+        AlertDialog.Builder(this)
+            .setTitle("Live session has ended")
+            .setMessage("Your live session has ended on all destinations.")
+            .setCancelable(false)
+            .setPositiveButton("OK") { d, _ ->
+                d.dismiss()
+                try { startCameraPreview() } catch (_: Exception) {}
+            }.show()
+    }, 3000)
+}
+      
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
     // a = YouTube, b = Facebook, c = TikTok RTMP
