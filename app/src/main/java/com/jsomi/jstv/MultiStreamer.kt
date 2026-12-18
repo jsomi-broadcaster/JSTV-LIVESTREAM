@@ -1,6 +1,7 @@
 package com.jsomi.jstv
 
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.TextFilterRender
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.library.generic.GenericStream
@@ -42,6 +43,20 @@ class MultiStreamer(
             stream = s
         } catch (e: Exception) {
             android.util.Log.e("JSTV", "GenericStream failed: $e")
+        }
+    }
+
+    // Show ending message ON the stream - viewers see it
+    fun showEndingCard() {
+        try {
+            val textFilter = TextFilterRender(preview.context)
+            textFilter.setText("Livestreaming has ended\nThanks for watching")
+            textFilter.setTextSize(48f)
+            // Center it - 50% x, 50% y
+            textFilter.setTextPosition(50f, 50f)
+            stream?.getGlInterface()?.setFilter(textFilter)
+        } catch (e: Exception) {
+            android.util.Log.e("JSTV", "showEndingCard failed: $e")
         }
     }
 
