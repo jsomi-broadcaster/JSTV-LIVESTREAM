@@ -1,65 +1,52 @@
 package com.jsomi.jstv
 
-import android.media.MediaCodec
 import com.pedro.common.ConnectChecker
-import com.pedro.encoder.input.video.GetCameraData
-import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.video.Camera2Source
+import com.pedro.library.generic.GenericStream
+import com.pedro.library.util.streamclient.RtmpStreamClient
 import com.pedro.library.view.OpenGlView
-import com.pedro.rtmp.rtmp.RtmpClient
-import java.nio.ByteBuffer
 
 class MultiStreamer(
     private val preview: OpenGlView
-) : ConnectChecker {
+) {
+    private val dummyChecker = object : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() {}
+        override fun onConnectionFailed(reason: String) {}
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() {}
+        override fun onAuthError() {}
+        override fun onAuthSuccess() {}
+    }
 
-    override fun onConnectionStarted(url: String) {}
-    override fun onConnectionSuccess() {}
-    override fun onConnectionFailed(reason: String) {}
-    override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() {}
-    override fun onAuthError() {}
-    override fun onAuthSuccess() {}
-
-    // 1 ENCODER ONLY - 1 camera, 1 video encode, 1 audio encode
-    private val camera = RtmpCamera2(preview, this)
-
-    // 2 extra clients - they get a COPY of the same encoded frames, no re-encode
-    private val fbClient = RtmpClient(this)
-    private val ttClient = RtmpClient(this)
-
-    private var fbOn = false
-    private var ttOn = false
+    // 1 ENCODER ONLY - GenericStream in 2.8.2
+    private var stream: GenericStream? = null
 
     fun startNamed(ytUrl: String, fbUrl: String, ttUrl: String) {
-        fbOn = fbUrl.isNotEmpty()
-        ttOn = ttUrl.isNotEmpty()
+        try {
+            val s = GenericStream(preview.context, dummyChecker)
+            s.setVideoSource(Camera2Source(preview.context))
+            s.setAudioSource(MicrophoneSource())
+            s.setVideoCodec(com.pedro.encoder.utils.CodecUtil.H264)
+            s.setAudioCodec(com.pedro.encoder.utils.CodecUtil.AAC)
 
-        // Forward every encoded frame from the 1 encoder to the extra clients
-        camera.setVideoCallback { buffer: ByteBuffer, info: MediaCodec.BufferInfo ->
-            if (fbOn && fbClient.isStreaming) { try { fbClient.sendVideo(buffer.duplicate(), info) } catch (_: Exception) {} }
-            if (ttOn && ttClient.isStreaming) { try { ttClient.sendVideo(buffer.duplicate(), info) } catch (_: Exception) {} }
+            // 1 camera, 1 encode, 3 clients = split to 3 destinations
+            if (ytUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(ytUrl) })
+            if (fbUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(fbUrl) })
+            if (ttUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(ttUrl) })
+
+            s.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+            s.prepareAudio(128 * 1024, 44100, true, false, false)
+            s.startStream()
+            stream = s
+        } catch (e: Exception) {
+            android.util.Log.e("JSTV", "GenericStream failed: $e")
         }
-        camera.setAudioCallback { buffer: ByteBuffer, info: MediaCodec.BufferInfo ->
-            if (fbOn && fbClient.isStreaming) { try { fbClient.sendAudio(buffer.duplicate(), info) } catch (_: Exception) {} }
-            if (ttOn && ttClient.isStreaming) { try { ttClient.sendAudio(buffer.duplicate(), info) } catch (_: Exception) {} }
-        }
-
-        camera.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
-        camera.prepareAudio(128 * 1024, 44100, true, false, false)
-
-        // Primary = YouTube, direct from the 1 encoder
-        if (ytUrl.isNotEmpty()) camera.startStream(ytUrl)
-
-        // Extras = connect, they will start receiving forwarded frames
-        if (fbOn) fbClient.connect(fbUrl)
-        if (ttOn) ttClient.connect(ttUrl)
     }
 
     fun stop() {
-        fbOn = false
-        ttOn = false
-        try { if (camera.isStreaming) camera.stopStream() } catch (_: Exception) {}
-        try { if (fbClient.isStreaming) fbClient.disconnect() } catch (_: Exception) {}
-        try { if (ttClient.isStreaming) ttClient.disconnect() } catch (_: Exception) {}
+        try { stream?.stopStream() } catch (_: Exception) {}
+        stream = null
     }
 }
