@@ -341,7 +341,6 @@ override fun onAuthSuccess() {}
     try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0) } catch (_: Throwable) {}
     try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
     isEncoderPrepared = true
-    try { rtmpCamera?.getGlInterface()?.setFilter(JstvOverlayFilter(this, "JSTV LIVE").filter) } catch (_: Throwable) {}
 }
             if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
         } catch (_: Throwable) {}
@@ -499,33 +498,8 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-
-      try {
-   // TRUE MULTI - 1 camera -> 3 destinations at once, no key
-val urls = mutableListOf<String>()
-if (wantYt) urls.add(ytJstvUrl)
-if (wantFb) urls.add(fbJstvUrl)
-if (wantTikTok) urls.add(tiktokJstvUrl)
-
-val multi = MultiStreamer(openGlView)
-multi.start(urls)
-multiStreamer = multi
-} catch (e: Exception) {
-    Log.e("JSTV", "startStream failed: ${e.message}")
-}
-                isLive = true
-                pendingLive = false
-                try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
-                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-              } catch (t: Throwable) {
-                isLive = false; pendingLive = false
-                isEncoderPrepared = false
-                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-            private fun stopRealStream() {
+            
+    private fun stopRealStream() {
     if (!isLive && !pendingLive) return
     pendingLive = false
 
@@ -535,39 +509,54 @@ multiStreamer = multi
     }
 
     Thread {
+        // 1. SHOW ENDING MESSAGE ON DESTINATION - viewers see it for 3 sec
+        try { multiStreamer?.showEndingCard() } catch (_: Exception) {}
+        try { Thread.sleep(3000) } catch (_: Exception) {}
+
+        // 2. DISCONNECT DESTINATION - Facebook + YouTube end, while stream still connected
         try {
-            try { rtmpCamera?.getGlInterface()?.setFilter(com.pedro.encoder.input.gl.render.filters.NoFilterRender()) } catch (_: Exception) {}
-            try { multiStreamer?.stop() } catch (e: Exception) {}
-            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-            try { Thread.sleep(3000) } catch (e: Exception) {}
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-
-            isLive = false
-            isEncoderPrepared = false
-            isStartingPreview = false
-            multiStreamer = null
-
-            runOnUiThread {
-                try {
-                    AlertDialog.Builder(this)
-                        .setTitle("Live session has ended")
-                        .setMessage("Your live session has ended on all destinations.")
-                        .setCancelable(false)
-                        .setPositiveButton("OK") { d, _ ->
-                            d.dismiss()
-                            try { startCameraPreview() } catch (_: Exception) {}
-                            try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
-                        }.show()
-                } catch (_: Exception) {}
+            if (fbLiveVideoId.isNotEmpty()) {
+                httpPost(
+                    "https://graph.facebook.com/v18.0/$fbLiveVideoId?end_live_video=true&access_token=$fbPageToken",
+                    "",
+                    "",
+                    true
+                ) { _ -> }
             }
-        } catch (e: Exception) {
-            isLive = false
-            runOnUiThread {
-                try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+        } catch (_: Exception) {}
+
+        try {
+            if (ytBroadcastId.isNotEmpty()) {
+                httpPost(
+                    "https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?id=$ytBroadcastId&broadcastStatus=complete&part=id,status",
+                    "{}",
+                    ytAccessToken,
+                    false
+                ) { _ -> }
             }
+        } catch (_: Exception) {}
+
+        try { Thread.sleep(1000) } catch (_: Exception) {}
+
+        // 3. DISCONNECT APP - only AFTER destination is disconnected
+        try { multiStreamer?.stop() } catch (e: Exception) {}
+        multiStreamer = null
+        fbLiveVideoId = ""
+        ytBroadcastId = ""
+
+        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+
+        isLive = false
+        isEncoderPrepared = false
+        isStartingPreview = false
+        pendingLive = false
+
+        runOnUiThread {
+            try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
         }
     }.start()
 }
+
 inner class JsBridge { 
         @JavascriptInterface fun logoutFacebook() { runOnUiThread { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; logoutAllDestinations() } }
         @JavascriptInterface fun logoutYouTube() { runOnUiThread { ytAccessToken = ""; logoutAllDestinations() } }
