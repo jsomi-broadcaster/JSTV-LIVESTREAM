@@ -536,7 +536,7 @@ multiStreamer = multi
 
     Thread {
         try {
-            try { rtmpCamera?.getGlInterface()?.setFilter(null) } catch (_: Exception) {}
+            try { rtmpCamera?.getGlInterface()?.setFilter(com.pedro.encoder.input.gl.render.filters.NoFilterRender()) } catch (_: Exception) {}
             try { multiStreamer?.stop() } catch (e: Exception) {}
             try { rtmpCamera?.stopStream() } catch (e: Exception) {}
             try { Thread.sleep(3000) } catch (e: Exception) {}
