@@ -10,10 +10,9 @@ import android.widget.TextView
 import com.pedro.encoder.input.gl.render.filters.ViewFilterRender
 
 class JstvOverlayFilter(context: Context, title: String) {
-    val filter = ViewFilterRender()
-    private val view: View
+    private val view: View = LayoutInflater.from(context).inflate(R.layout.view_stream_overlay, null, false)
+    val filter = ViewFilterRender(view)
     init {
-        view = LayoutInflater.from(context).inflate(R.layout.view_stream_overlay, null, false)
         val tv = view.findViewById<TextView>(R.id.overlayTitle)
         val logo = view.findViewById<ImageView>(R.id.overlayLogo)
         tv.text = title
@@ -26,6 +25,5 @@ class JstvOverlayFilter(context: Context, title: String) {
             View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
         )
         view.layout(0, 0, 1280, 720)
-        filter.setView(view)
     }
 }
