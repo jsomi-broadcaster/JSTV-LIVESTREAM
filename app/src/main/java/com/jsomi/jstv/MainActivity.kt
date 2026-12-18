@@ -400,6 +400,56 @@ private fun endLiveWithDelay() {
             }.show()
     }, 3000)
 }
+private fun setupStreamOverlays() {
+    try {
+        val cam = rtmpCamera ?: return
+        val gl = cam.glInterface ?: return
+        gl.clearMediaObjects()
+
+        // 1. LOGO - JSTV text top-left
+        if (showLogoOnStream) {
+            val logo = com.pedro.encoder.input.gl.render.objects.TextObject(
+                streamLogo, 60f,
+                android.graphics.Color.WHITE,
+                20f, 30f
+            )
+            gl.addMediaObject(logo)
+        }
+        // 2. TITLE - Mtume Kevin Liyayi
+        if (showTitleOnStream) {
+            val title = com.pedro.encoder.input.gl.render.objects.TextObject(
+                streamTitle, 48f,
+                android.graphics.Color.WHITE,
+                20f, 100f
+            )
+            gl.addMediaObject(title)
+            val sub = com.pedro.encoder.input.gl.render.objects.TextObject(
+                streamSubtitle, 32f,
+                android.graphics.Color.YELLOW,
+                20f, 160f
+            )
+            gl.addMediaObject(sub)
+        }
+        // 3. HEADING - SUNDAY SERVICE LIVE
+        if (showHeadingOnStream) {
+            val heading = com.pedro.encoder.input.gl.render.objects.TextObject(
+                streamHeading, 55f,
+                android.graphics.Color.RED,
+                20f, 620f
+            )
+            gl.addMediaObject(heading)
+        }
+        // 4. SCROLL - bottom text
+        if (showScrollOnStream) {
+            val scroll = com.pedro.encoder.input.gl.render.objects.TextObject(
+                streamScroll, 32f,
+                android.graphics.Color.WHITE,
+                20f, 680f
+            )
+            gl.addMediaObject(scroll)
+        }
+    } catch (_: Throwable) {}
+}
       
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
