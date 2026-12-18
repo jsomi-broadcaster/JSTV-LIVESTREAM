@@ -48,7 +48,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
 
-    // Real RTMP streaming
+    // Real RTMP streaming - THIS ALREADY HAS RTMP INSIDE
     implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
 
     // Real Google Login - Credential Manager
