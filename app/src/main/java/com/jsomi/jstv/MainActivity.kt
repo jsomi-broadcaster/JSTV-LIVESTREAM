@@ -442,18 +442,16 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
 
-   try {
-   // For now: 1 camera -> 1 stream. Pick first selected destination.
-// We will add true 1-to-3 fan-out after this build is stable.
-val firstUrl = when {
-    wantYt -> ytJstvUrl
-    wantFb -> fbJstvUrl
-    wantTikTok -> tiktokJstvUrl
-    else -> ""
-}
-if (firstUrl.isNotEmpty()) {
-    rtmpCamera?.startStream(firstUrl)
-}
+      try {
+   // TRUE MULTI - 1 camera -> 3 destinations at once, no key
+val urls = mutableListOf<String>()
+if (wantYt) urls.add(ytJstvUrl)
+if (wantFb) urls.add(fbJstvUrl)
+if (wantTikTok) urls.add(tiktokJstvUrl)
+
+val multi = MultiStreamer(openGlView)
+multi.start(urls)
+multiStreamer = multi
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
 }
@@ -470,18 +468,45 @@ if (firstUrl.isNotEmpty()) {
     }
 
             private fun stopRealStream() {
-    try {
-        pendingLive = false
-        isLive = false
-        // Stop a, b, c - all outputs
-        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-        isEncoderPrepared = false
-        isStartingPreview = false
-        runOnUiThread {
-            try { Toast.makeText(this, "Live stopped", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-            try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+    if (!isLive && !pendingLive) return
+    pendingLive = false
+
+    // 1. Inform streamer FIRST - before we cut anything
+    runOnUiThread {
+        try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+        try { webView.evaluateJavascript("onRealEnding();", null) } catch (e: Exception) {}
+    }
+
+    // 2. Stop in background - so UI doesn't freeze / hang
+    Thread {
+        try {
+            // 2a. Stop destinations FIRST - send END to Facebook + YouTube + TikTok
+            try { multiStreamer?.stop() } catch (e: Exception) {}
+            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+
+            // 2b. Give destinations 2 seconds to close cleanly
+            try { Thread.sleep(2000) } catch (e: Exception) {}
+
+            // 2c. Then stop preview
+            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+
+            isLive = false
+            isEncoderPrepared = false
+            isStartingPreview = false
+            multiStreamer = null
+
+            // 3. Inform streamer - DONE, and destinations
+            runOnUiThread {
+                try { Toast.makeText(this, "Live ended on all destinations", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
+                try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+            }
+        } catch (e: Exception) {
+            isLive = false
+            runOnUiThread {
+                try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+            }
         }
-    } catch (e: Exception) {}
+    }.start()
 }
 inner class JsBridge {
            @JavascriptInterface
