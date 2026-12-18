@@ -1,14 +1,14 @@
 package com.jsomi.jstv
 
-import com.pedro.library.rtmp.RtmpCamera1
+import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 
 class MultiStreamer(
     private val preview: OpenGlView
 ) {
-    private val fbCamera = RtmpCamera1(preview, null)
-    private val ytCamera = RtmpCamera1(preview, null)
-    private val ttCamera = RtmpCamera1(preview, null)
+    private val fbCamera = RtmpCamera2(preview, null)
+    private val ytCamera = RtmpCamera2(preview, null)
+    private val ttCamera = RtmpCamera2(preview, null)
 
     fun start(urls: List<String>) {
         // urls[0]=YouTube, urls[1]=Facebook, urls[2]=TikTok - any order
