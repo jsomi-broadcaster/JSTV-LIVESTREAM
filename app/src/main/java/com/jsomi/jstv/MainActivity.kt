@@ -338,7 +338,7 @@ override fun onAuthSuccess() {}
         isStartingPreview = true
         try {
             if (!isEncoderPrepared) {
-    try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0, true, true) } catch (_: Throwable) {}
+    try { cam.prepareVideo(1280, 720, 30, 2000 * 1024) } catch (_: Throwable) {}
     try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
     isEncoderPrepared = true
 }
