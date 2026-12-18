@@ -17,30 +17,28 @@ class MultiStreamer(
         override fun onAuthSuccess() {}
     }
 
-    private val fbCamera = RtmpCamera1(preview, dummyChecker)
-    private val ytCamera = RtmpCamera1(preview, dummyChecker)
-    private val ttCamera = RtmpCamera1(preview, dummyChecker)
+    // 1 CAMERA ONLY - streams to 1 restream URL, restream splits to YT + FB + TikTok
+    private val camera = RtmpCamera1(preview, dummyChecker)
+    private var overlayTitle: String = "JSTV LIVE"
+
+    fun setTitle(title: String) { overlayTitle = title }
 
     fun start(urls: List<String>) {
-        // urls[0]=YouTube, urls[1]=Facebook, urls[2]=TikTok
-        urls.forEachIndexed { index, url ->
-            if (url.isEmpty()) return@forEachIndexed
-            val cam = when(index) {
-                0 -> ytCamera
-                1 -> fbCamera
-                else -> ttCamera
-            }
-            try {
-                cam.prepareVideo(1280, 720, 30)
-                cam.prepareAudio()
-                cam.startStream(url)
-            } catch(e: Exception) {}
-        }
+        // urls[0] = single Restream.io URL (or single destination if you only tick 1)
+        val url = urls.firstOrNull { it.isNotEmpty() } ?: return
+        try {
+            if (!camera.isOnPreview) camera.startPreview()
+            camera.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+            camera.prepareAudio(128 * 1024, 44100, true, false, false)
+            // Overlay on THE camera that actually streams
+            try { camera.getGlInterface()?.setFilter(JstvOverlayFilter(preview.context, overlayTitle).filter) } catch (_: Exception) {}
+            camera.startStream(url)
+        } catch (e: Exception) {}
     }
 
     fun stop() {
-        try { fbCamera.stopStream() } catch(e: Exception) {}
-        try { ytCamera.stopStream() } catch(e: Exception) {}
-        try { ttCamera.stopStream() } catch(e: Exception) {}
+        try { camera.getGlInterface()?.setFilter(com.pedro.encoder.input.gl.render.filters.NoFilterRender()) } catch (_: Exception) {}
+        try { camera.stopStream() } catch (_: Exception) {}
+        try { if (camera.isOnPreview) camera.stopPreview() } catch (_: Exception) {}
     }
 }
