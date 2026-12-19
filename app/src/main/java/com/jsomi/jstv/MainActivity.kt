@@ -35,7 +35,6 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.multiple.MultiStream
-import com.pedro.library.base.MultiType
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
@@ -346,13 +345,11 @@ private fun testBuildMultiStream(): Boolean {
                  ms.startPreview(openGlView)
         return true
     } catch (e: Throwable) { return false }
-    }
+}
     private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
-        ms.startStream(MultiType.RTMP, 0, "rtmp://a/a")
-        ms.startStream(MultiType.RTMP, 1, "rtmp://b/b")
-        ms.startStream(MultiType.RTMP, 2, "rtmp://c/c")
+            ms.startStream("rtmp://test/test")
         return true
     } catch (e: Throwable) { return false }
 }
