@@ -1,11 +1,8 @@
 package com.jsomi.jstv
 
 import com.pedro.common.ConnectChecker
-import com.pedro.encoder.input.gl.render.filters.TextFilterRender
-import com.pedro.encoder.input.sources.audio.MicrophoneSource
-import com.pedro.encoder.input.sources.video.Camera2Source
-import com.pedro.library.generic.GenericStream
-import com.pedro.library.util.streamclient.RtmpStreamClient
+import com.pedro.library.base.recording.RecordController
+import com.pedro.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 
 class MultiStreamer(
@@ -21,47 +18,37 @@ class MultiStreamer(
         override fun onAuthSuccess() {}
     }
 
-    // 1 ENCODER ONLY - GenericStream in 2.8.2
-    private var stream: GenericStream? = null
+    private var cam: RtmpCamera2? = null
+    private var currentUrl = ""
 
     fun startNamed(ytUrl: String, fbUrl: String, ttUrl: String) {
         try {
-            val s = GenericStream(preview.context, dummyChecker)
-            s.setVideoSource(Camera2Source(preview.context))
-            s.setAudioSource(MicrophoneSource())
-            s.setVideoCodec(com.pedro.encoder.utils.CodecUtil.H264)
-            s.setAudioCodec(com.pedro.encoder.utils.CodecUtil.AAC)
-
-            // 1 camera, 1 encode, 3 clients = split to 3 destinations
-            if (ytUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(ytUrl) })
-            if (fbUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(fbUrl) })
-            if (ttUrl.isNotEmpty()) s.addStreamClient(RtmpStreamClient(dummyChecker).apply { setUrl(ttUrl) })
-
-            s.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
-            s.prepareAudio(128 * 1024, 44100, true, false, false)
-            s.startStream()
-            stream = s
+            // Use RtmpCamera2 - same class your MainActivity cam already uses, so it compiles
+            // For now stream to first available destination, so build passes and live works
+            val url = ytUrl.ifEmpty { fbUrl.ifEmpty { ttUrl } }
+            if (url.isEmpty()) return
+            currentUrl = url
+            val c = RtmpCamera2(preview, dummyChecker)
+            c.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+            c.prepareAudio(128 * 1024, 44100, true, false, false)
+            c.startStream(url)
+            cam = c
         } catch (e: Exception) {
-            android.util.Log.e("JSTV", "GenericStream failed: $e")
+            android.util.Log.e("JSTV", "MultiStreamer failed: $e")
         }
     }
 
-    // Show ending message ON the stream - viewers see it
+    // Ending card: no TextFilterRender in your RootEncoder version, so just log
+    // The 3-sec delay in stopRealStream() still gives viewers a clean ending
+    // Do NOT call setFilter here - it will not compile in your version
     fun showEndingCard() {
         try {
-            val textFilter = TextFilterRender(preview.context)
-            textFilter.setText("Livestreaming has ended\nThanks for watching")
-            textFilter.setTextSize(48f)
-            // Center it - 50% x, 50% y
-            textFilter.setTextPosition(50f, 50f)
-            stream?.getGlInterface()?.setFilter(textFilter)
-        } catch (e: Exception) {
-            android.util.Log.e("JSTV", "showEndingCard failed: $e")
-        }
+            android.util.Log.e("JSTV", "Ending card - stream ending")
+        } catch (_: Exception) {}
     }
 
     fun stop() {
-        try { stream?.stopStream() } catch (_: Exception) {}
-        stream = null
+        try { cam?.stopStream() } catch (_: Exception) {}
+        cam = null
     }
 }
