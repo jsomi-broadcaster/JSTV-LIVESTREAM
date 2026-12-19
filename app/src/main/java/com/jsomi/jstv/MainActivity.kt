@@ -498,29 +498,47 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
 
-      try {
-// PEDRO 2.8.2 - 1 encoder, 1 DIRECT destination. Others get copy from server.
-val primaryUrl = when {
-    wantYt -> ytJstvUrl
-    wantFb -> fbJstvUrl
-    wantTikTok -> tiktokJstvUrl
-    else -> ""
-}
-rtmpCamera?.startStream(primaryUrl)
-} catch (e: Exception) {
-    Log.e("JSTV", "startStream failed: ${e.message}")
-}
-                isLive = true
+              try {
+            // 1 camera -> Pedro -> copies - MainActivity only
+            val urls = mutableListOf<String>()
+            if (wantYt) urls.add(ytJstvUrl)
+            if (wantFb) urls.add(fbJstvUrl)
+            if (wantTikTok) urls.add(tiktokJstvUrl)
+            if (urls.isEmpty()) {
+                Toast.makeText(this, "No destination selected", Toast.LENGTH_SHORT).show()
                 pendingLive = false
-                try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
-                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-              } catch (t: Throwable) {
-                isLive = false; pendingLive = false
-                isEncoderPrepared = false
-                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+                return@runOnUiThread
             }
+
+            // 1. Direct - 1 camera, 1 encoder
+            rtmpCamera?.startStream(urls[0])
+
+            // 2. Copies - same camera, same encoder
+            try {
+                val client = rtmpCamera?.streamClient
+                val method = client?.javaClass?.methods?.firstOrNull { it.name == "addConnection" }
+                if (method != null) {
+                    for (i in 1 until urls.size) {
+                        try { method.invoke(client, urls[i]) } catch (e: Exception) {}
+                    }
+                    Log.i("JSTV", "Pedro copies: ${urls.size} destinations")
+                } else {
+                    Log.i("JSTV", "Pedro 2.8.2 has no addConnection - staying on 1 direct")
+                }
+            } catch (e: Exception) {}
+
+            isLive = true
+            pendingLive = false
+            try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
+            Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            isLive = false
+            pendingLive = false
+            isEncoderPrepared = false
+            Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
         }
     }
+}
 
             private fun stopRealStream() {
     if (!isLive && !pendingLive) return
