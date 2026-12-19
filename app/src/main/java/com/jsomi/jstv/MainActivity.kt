@@ -336,7 +336,7 @@ override fun onAuthSuccess() {}
     try {
         val ms = multiStream ?: return false
         val v = ms.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
-        val a = ms.prepareAudio(128 * 1024, 44100, true, false, false)
+                val a = ms.prepareAudio(128 * 1024, true, 44100, false, false)
         return v && a
     } catch (e: Throwable) { return false }
 }
