@@ -349,7 +349,7 @@ private fun testBuildMultiStream(): Boolean {
     private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
-            ms.startStream("rtmp://test/test")
+        ms.startStream("rtmp://a/a", "rtmp://b/b", "rtmp://c/c")
         return true
     } catch (e: Throwable) { return false }
 }
