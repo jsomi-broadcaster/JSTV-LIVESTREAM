@@ -34,6 +34,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.multiple.MultiStream
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var openGlView: OpenGlView
     private var rtmpCamera: RtmpCamera2? = null
     // 1 camera only - rtmpCamera is the only encoder
+    private var multiStream: MultiStream? = null
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
