@@ -335,7 +335,7 @@ override fun onAuthSuccess() {}
  private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
-        ms.startStream(listOf("rtmp://test/test"))
+         a   ms.startStream("rtmp://test/test")
         return true
     } catch (e: Throwable) { return false }
 }
