@@ -537,8 +537,6 @@ private fun startRealStream() {
             isEncoderPrepared = false
             Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
         }
-    }
-}
 
             private fun stopRealStream() {
     if (!isLive && !pendingLive) return
