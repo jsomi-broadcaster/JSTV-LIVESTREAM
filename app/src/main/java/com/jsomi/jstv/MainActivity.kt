@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var ytAccessToken = ""
     private var fbJstvUrl = ""
     private var ytJstvUrl = ""
+    private var fbLiveVideoId = ""
+    private var ytBroadcastId = ""
     private var wantFb = false
     private var wantYt = false
     private var fbConnected = false
@@ -247,7 +249,8 @@ override fun onAuthSuccess() {}
     val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-        if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
+       if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; ytBroadcastId = ""; onReady(); return@httpPost }
+        ytBroadcastId = bId // SAVE - transition needs this to end YouTube
         val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
             val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
@@ -320,8 +323,10 @@ override fun onAuthSuccess() {}
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
             val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
             Log.e("JSTV_STREAM", "FB live_videos: $body")
-            if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; onReady(); return@httpPost }
-            fbJstvUrl = url; onReady()
+           if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; fbLiveVideoId = ""; onReady(); return@httpPost }
+            fbJstvUrl = url
+            fbLiveVideoId = j.optString("id") // SAVE - end_live_video needs this
+            onReady()
         }
     }
 
@@ -513,7 +518,9 @@ private fun startRealStream() {
         try { multiStreamer?.showEndingCard() } catch (_: Exception) {}
         try { Thread.sleep(3000) } catch (_: Exception) {}
 
-        // 2. DISCONNECT DESTINATION - Facebook + YouTube end, while stream still connected
+        // 2. DISCONNECT DESTINATION - wait for both to finish, don't just sleep
+        val latch = java.util.concurrent.CountDownLatch(2)
+
         try {
             if (fbLiveVideoId.isNotEmpty()) {
                 httpPost(
@@ -521,9 +528,9 @@ private fun startRealStream() {
                     "",
                     "",
                     true
-                ) { _ -> }
-            }
-        } catch (_: Exception) {}
+                ) { _ -> latch.countDown() }
+            } else latch.countDown()
+        } catch (_: Exception) { latch.countDown() }
 
         try {
             if (ytBroadcastId.isNotEmpty()) {
@@ -532,11 +539,11 @@ private fun startRealStream() {
                     "{}",
                     ytAccessToken,
                     false
-                ) { _ -> }
-            }
-        } catch (_: Exception) {}
+                ) { _ -> latch.countDown() }
+            } else latch.countDown()
+        } catch (_: Exception) { latch.countDown() }
 
-        try { Thread.sleep(1000) } catch (_: Exception) {}
+        try { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {}
 
         // 3. DISCONNECT APP - only AFTER destination is disconnected
         try { multiStreamer?.stop() } catch (e: Exception) {}
@@ -544,7 +551,8 @@ private fun startRealStream() {
         fbLiveVideoId = ""
         ytBroadcastId = ""
 
-        try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
+        // FIXED: cam, not rtmpCamera
+        try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
 
         isLive = false
         isEncoderPrepared = false
@@ -553,6 +561,8 @@ private fun startRealStream() {
 
         runOnUiThread {
             try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
+            // Restart local preview so camera comes back after live ends
+            try { startPreviewIfNeeded() } catch (_: Exception) {}
         }
     }.start()
 }
