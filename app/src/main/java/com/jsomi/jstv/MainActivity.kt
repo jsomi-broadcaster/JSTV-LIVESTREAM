@@ -497,19 +497,19 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-   try {
-    val urls = mutableListOf<String>()
-    if (wantYt) urls.add(ytJstvUrl)
-    if (wantFb) urls.add(fbJstvUrl)
-    if (wantTikTok) urls.add(tiktokJstvUrl)
-    if (urls.isEmpty()) return@runOnUiThread
-    rtmpCamera?.startStream(urls[0])
-    for (i in 1 until urls.size) {
-        rtmpCamera?.streamClient?.addConnection(urls[i])
-    }
+
+try {
+// PEDRO 2.8.2 - 1 encoder, 1 DIRECT destination. Others get copy from server.
+val primaryUrl = when {
+    wantYt -> ytJstvUrl
+    wantFb -> fbJstvUrl
+    wantTikTok -> tiktokJstvUrl
+    else -> ""
+}
+rtmpCamera?.startStream(primaryUrl)
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
-   }
+}
                 isLive = true
                 pendingLive = false
                 try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
