@@ -335,7 +335,7 @@ override fun onAuthSuccess() {}
 private fun testPreviewMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
-        ms.startPreview()
+                 ms.startPreview(openGlView)
         return true
     } catch (e: Throwable) { return false }
 }
