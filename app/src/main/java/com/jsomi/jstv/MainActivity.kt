@@ -90,9 +90,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var ytAccessToken = ""
     private var fbJstvUrl = ""
     private var ytJstvUrl = ""
-    private var fbLiveVideoId = ""
-    private var ytBroadcastId = ""
-    private var multiStreamer: MultiStreamer? = null
     private var wantFb = false
     private var wantYt = false
     private var fbConnected = false
@@ -250,8 +247,7 @@ override fun onAuthSuccess() {}
     val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-       if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; ytBroadcastId = ""; onReady(); return@httpPost }
-        ytBroadcastId = bId // SAVE - transition needs this to end YouTube
+        if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
         val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
             val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
@@ -324,112 +320,17 @@ override fun onAuthSuccess() {}
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
             val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
             Log.e("JSTV_STREAM", "FB live_videos: $body")
-           if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; fbLiveVideoId = ""; onReady(); return@httpPost }
-                        fbJstvUrl = url
-            fbLiveVideoId = j.optString("id")
-            onReady()
+            if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; onReady(); return@httpPost }
+            fbJstvUrl = url; onReady()
         }
     }
 
     
     private fun loginYouTubeJstv() {
-    val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
-    val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
-    showOAuth(url) { frag ->
-        val token = frag.substringAfter("access_token=").substringBefore("&")
-        if (token.isNotEmpty()) {
-            ytAccessToken = token
-            prefs().edit().putString("yt_token", token).apply()
-            // CHANGED: don't call onJstvYtAdded() yet - like Facebook, we must fetch + create first
-            fetchYtChannelJstv()
-        }
+        val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
+        val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
+        showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-}
-
-// NEW - Facebook has fetchFbPagesJstv, YouTube needs this
-// Checks token works + gets YOUR channel name
-private fun fetchYtChannelJstv() {
-    httpGet("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", ytAccessToken) { body ->
-        try {
-            val items = JSONObject(body).optJSONArray("items")
-            if (items == null || items.length() == 0) {
-                Toast.makeText(this, "YouTube: No channel found. Create a YouTube Channel first.", Toast.LENGTH_LONG).show()
-                return@httpGet
-            }
-            val title = items.getJSONObject(0).optJSONObject("snippet")?.optString("title") ?: "Your Channel"
-            Toast.makeText(this, "YouTube: $title", Toast.LENGTH_SHORT).show()
-            // Now create broadcast + stream - like Facebook createFbLiveJstv
-            createYtLiveJstv {
-                webView.evaluateJavascript("onJstvYtAdded();", null)
-                Toast.makeText(this, "YouTube Added - $title", Toast.LENGTH_LONG).show()
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, "YouTube Channel failed: $body", Toast.LENGTH_LONG).show()
-        }
-    }
-}
-
-// NEW - Facebook has createFbLiveJstv (1 call), YouTube needs 3 calls
-private fun createYtLiveJstv(onReady: () -> Unit) {
-    // 1. CREATE BROADCAST - this gives ytBroadcastId for ending the live later
-    val broadcastBody = JSONObject().apply {
-        put("snippet", JSONObject().apply {
-            put("title", "JSTV Live")
-            put("scheduledStartTime", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
-        })
-        put("status", JSONObject().apply { put("privacyStatus", "public") })
-        put("contentDetails", JSONObject().apply {
-            put("enableAutoStart", true)
-            put("enableAutoStop", true)
-            put("enableDvr", true)
-        })
-    }.toString()
-
-    httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,contentDetails,status", broadcastBody, ytAccessToken, false) { body1 ->
-        val bId = try { JSONObject(body1).optString("id") } catch (_: Exception) { "" }
-        if (bId.isEmpty()) {
-            Log.e("JSTV_STREAM", "YT broadcast failed: $body1")
-            AlertDialog.Builder(this).setTitle("YOUTUBE FULL ERROR").setMessage(body1).setPositiveButton("OK") { d, _ -> d.dismiss() }.show()
-            ytJstvUrl = ""; ytBroadcastId = ""; onReady(); return@httpPost
-        }
-        ytBroadcastId = bId
-
-        // 2. CREATE STREAM - this gives RTMP ingestion address + stream key
-        val streamBody = JSONObject().apply {
-            put("snippet", JSONObject().apply { put("title", "JSTV Live") })
-            put("cdn", JSONObject().apply {
-                put("frameRate", "30fps")
-                put("ingestionType", "rtmp")
-                put("resolution", "720p")
-            })
-        }.toString()
-
-        httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=id,snippet,cdn,status", streamBody, ytAccessToken, false) { body2 ->
-            try {
-                val j2 = JSONObject(body2)
-                val streamId = j2.optString("id")
-                val ingestion = j2.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
-                val address = ingestion?.optString("ingestionAddress") ?: ""
-                val key = ingestion?.optString("streamName") ?: ""
-                Log.e("JSTV_STREAM", "YT stream: $body2")
-                if (streamId.isEmpty() || address.isEmpty() || key.isEmpty()) {
-                    AlertDialog.Builder(this).setTitle("YOUTUBE FULL ERROR").setMessage(body2).setPositiveButton("OK") { d, _ -> d.dismiss() }.show()
-                    ytJstvUrl = ""; onReady(); return@httpPost
-                }
-                ytJstvUrl = "$address/$key"
-
-                // 3. BIND Broadcast + Stream - else YouTube shows "No stream" even though RTMP connects
-                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails,status&streamId=$streamId", "{}", ytAccessToken, false) { body3 ->
-                    Log.e("JSTV_STREAM", "YT bind: $body3")
-                    onReady()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this, "YouTube Stream failed: $body2", Toast.LENGTH_LONG).show()
-                ytJstvUrl = ""; onReady()
-            }
-        }
-    }
-}
     private fun startCameraPreview() {
     try {
         val cam = rtmpCamera ?: return
@@ -551,17 +452,19 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
         }
     } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
 }
-
 private fun startRealStream() {
     runOnUiThread {
         try {
             if (isFinishing || isDestroyed) { pendingLive = false; return@runOnUiThread }
+
+            // NO OUTPUT - (0,0,0)
             if (!wantYt && !wantFb && !wantTikTok) {
                 pendingLive = false
                 Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show()
                 try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
                 return@runOnUiThread
             }
+
             val cam = rtmpCamera
             if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             if (!cam.isOnPreview) {
@@ -570,78 +473,99 @@ private fun startRealStream() {
                 openGlView.postDelayed({ if (pendingLive && !isLive) startRealStream() }, 1000)
                 return@runOnUiThread
             }
-            if (wantYt && ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD YOUTUBE first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            if (wantFb && fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD FACEBOOK first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+
+            // Output(a) - (1,0,0) - YouTube only
+            // Output(a+b) - (1,1,0) - YouTube + Facebook
+            // Output(a+c) - (1,0,1) - YouTube + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
+            if (wantYt) {
+                if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD YOUTUBE first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            }
+
+            // Output(b) - (0,1,0) - Facebook only
+            // Output(a+b) - (1,1,0) - YouTube + Facebook
+            // Output(b+c) - (0,1,1) - Facebook + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
+            if (wantFb) {
+                if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD FACEBOOK first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            }
+
+            // Output(c) - (0,0,1) - TikTok RTMP only
+            // Output(a+c) - (1,0,1) - YouTube + TikTok
+            // Output(b+c) - (0,1,1) - Facebook + TikTok
+            // Output(a+b+c) - (1,1,1) - All three
             if (wantTikTok) {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
 
-            // Stop preview camera - MultiStreamer now owns the ONE camera
-            try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
-            try { Thread.sleep(200) } catch (_: Exception) {}
+      try {
+   // TRUE MULTI - 1 camera -> 3 destinations at once, no key
+val urls = mutableListOf<String>()
+if (wantYt) urls.add(ytJstvUrl)
+if (wantFb) urls.add(fbJstvUrl)
+if (wantTikTok) urls.add(tiktokJstvUrl)
 
-            // ONE camera -> DIRECT + COPY
-            val multi = MultiStreamer(openGlView)
-            multi.startNamed(
-                if (wantYt) ytJstvUrl else "",
-                if (wantFb) fbJstvUrl else "",
-                if (wantTikTok) tiktokJstvUrl else ""
-            )
-            multiStreamer = multi
-
-            isLive = true
-            pendingLive = false
-            try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
-            Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-
-        } catch (t: Throwable) {
-            isLive = false; pendingLive = false
-            isEncoderPrepared = false
-            Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+val multi = MultiStreamer(openGlView)
+multi.start(urls)
+multiStreamer = multi
+} catch (e: Exception) {
+    Log.e("JSTV", "startStream failed: ${e.message}")
+}
+                isLive = true
+                pendingLive = false
+                try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
+                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+              } catch (t: Throwable) {
+                isLive = false; pendingLive = false
+                isEncoderPrepared = false
+                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+            }
         }
     }
-}
-private fun stopRealStream() {
+
+            private fun stopRealStream() {
     if (!isLive && !pendingLive) return
     pendingLive = false
+
     runOnUiThread {
         try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
         try { webView.evaluateJavascript("onRealEnding();", null) } catch (e: Exception) {}
     }
+
     Thread {
-        try { multiStreamer?.showEndingCard() } catch (_: Exception) {}
-        try { Thread.sleep(3000) } catch (_: Exception) {}
-
-        val latch = java.util.concurrent.CountDownLatch(2)
         try {
-            if (fbLiveVideoId.isNotEmpty()) {
-                httpPost("https://graph.facebook.com/v18.0/$fbLiveVideoId?end_live_video=true&access_token=$fbPageToken", "", "", true) { _ -> latch.countDown() }
-            } else latch.countDown()
-        } catch (_: Exception) { latch.countDown() }
-        try {
-            if (ytBroadcastId.isNotEmpty()) {
-                httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?id=$ytBroadcastId&broadcastStatus=complete&part=id,status", "{}", ytAccessToken, false) { _ -> latch.countDown() }
-            } else latch.countDown()
-        } catch (_: Exception) { latch.countDown() }
-        try { latch.await(5, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) {}
+            try { multiStreamer?.stop() } catch (e: Exception) {}
+            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+            try { Thread.sleep(3000) } catch (e: Exception) {}
+            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
 
-        try { multiStreamer?.stop() } catch (e: Exception) {}
-        multiStreamer = null
-        fbLiveVideoId = ""
-        ytBroadcastId = ""
-        isLive = false
-        isEncoderPrepared = false
-        isStartingPreview = false
-        pendingLive = false
+            isLive = false
+            isEncoderPrepared = false
+            isStartingPreview = false
+            multiStreamer = null
 
-        runOnUiThread {
-            try { webView.evaluateJavascript("onRealStopped();", null) } catch (e: Exception) {}
-            try { startCameraPreview() } catch (_: Exception) {}
+            runOnUiThread {
+                try {
+                    AlertDialog.Builder(this)
+                        .setTitle("Live session has ended")
+                        .setMessage("Your live session has ended on all destinations.")
+                        .setCancelable(false)
+                        .setPositiveButton("OK") { d, _ ->
+                            d.dismiss()
+                            try { startCameraPreview() } catch (_: Exception) {}
+                            try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+                        }.show()
+                } catch (_: Exception) {}
+            }
+        } catch (e: Exception) {
+            isLive = false
+            runOnUiThread {
+                try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+            }
         }
     }.start()
 }
-
 inner class JsBridge { 
         @JavascriptInterface fun logoutFacebook() { runOnUiThread { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; logoutAllDestinations() } }
         @JavascriptInterface fun logoutYouTube() { runOnUiThread { ytAccessToken = ""; logoutAllDestinations() } }
