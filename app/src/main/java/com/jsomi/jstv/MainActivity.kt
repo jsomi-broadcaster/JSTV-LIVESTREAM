@@ -44,7 +44,6 @@ import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var multiStreamer: MultiStreamer? = null
     private var rtmpCamera: RtmpCamera2? = null
     // 1 camera only - rtmpCamera is the only encoder
     private var isLive = false
@@ -500,15 +499,14 @@ private fun startRealStream() {
             }
 
       try {
-   // TRUE MULTI - 1 camera -> 3 destinations at once, no key
-val urls = mutableListOf<String>()
-if (wantYt) urls.add(ytJstvUrl)
-if (wantFb) urls.add(fbJstvUrl)
-if (wantTikTok) urls.add(tiktokJstvUrl)
-
-val multi = MultiStreamer(openGlView)
-multi.start(urls)
-multiStreamer = multi
+// PEDRO 2.8.2 - 1 encoder, 1 DIRECT destination. Others get copy from server.
+val primaryUrl = when {
+    wantYt -> ytJstvUrl
+    wantFb -> fbJstvUrl
+    wantTikTok -> tiktokJstvUrl
+    else -> ""
+}
+rtmpCamera?.startStream(primaryUrl)
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
 }
@@ -535,7 +533,6 @@ multiStreamer = multi
 
     Thread {
         try {
-            try { multiStreamer?.stop() } catch (e: Exception) {}
             try { rtmpCamera?.stopStream() } catch (e: Exception) {}
             try { Thread.sleep(3000) } catch (e: Exception) {}
             try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
@@ -543,7 +540,6 @@ multiStreamer = multi
             isLive = false
             isEncoderPrepared = false
             isStartingPreview = false
-            multiStreamer = null
 
             runOnUiThread {
                 try {
