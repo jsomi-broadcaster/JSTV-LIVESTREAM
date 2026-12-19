@@ -334,7 +334,7 @@ override fun onAuthSuccess() {}
     }
 private fun testBuildMultiStream(): Boolean {
     try {
-        val ms = MultiStream(this, this)
+        val ms = MultiStream(this, arrayOf<ConnectChecker>(this), null, null, null)
         multiStream = ms
         return true
     } catch (e: Throwable) { return false }
