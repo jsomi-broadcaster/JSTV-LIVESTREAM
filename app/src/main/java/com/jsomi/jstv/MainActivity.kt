@@ -35,6 +35,7 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.multiple.MultiStream
+import com.pedro.library.base.MultiType
 import com.pedro.library.view.OpenGlView
 import org.json.JSONObject
 import android.app.AlertDialog
