@@ -503,8 +503,37 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-            
-    private fun stopRealStream() {
+
+            // --- REAL START - this was missing ---
+            // Stop preview camera - else 2 cameras fight on same OpenGlView
+            try { if (cam.isOnPreview) cam.stopPreview() } catch (_: Exception) {}
+            try { Thread.sleep(200) } catch (_: Exception) {}
+
+            try {
+                val multi = MultiStreamer(openGlView)
+                multi.startNamed(
+                    if (wantYt) ytJstvUrl else "",
+                    if (wantFb) fbJstvUrl else "",
+                    if (wantTikTok) tiktokJstvUrl else ""
+                )
+                multiStreamer = multi
+            } catch (e: Exception) {
+                Log.e("JSTV", "startStream failed: ${e.message}")
+            }
+            isLive = true
+            pendingLive = false
+            try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
+            Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+
+        } catch (t: Throwable) {
+            isLive = false; pendingLive = false
+            isEncoderPrepared = false
+            Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+        }
+    }
+} 
+
+private fun stopRealStream() {
     if (!isLive && !pendingLive) return
     pendingLive = false
 
