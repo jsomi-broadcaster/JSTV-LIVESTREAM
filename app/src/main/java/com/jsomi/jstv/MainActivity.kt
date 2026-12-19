@@ -332,7 +332,14 @@ override fun onAuthSuccess() {}
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
- private fun testStartMultiStream(): Boolean {
+private fun testPreviewMultiStream(): Boolean {
+    try {
+        val ms = multiStream ?: return false
+        ms.startPreview()
+        return true
+    } catch (e: Throwable) { return false }
+}
+    private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
             ms.startStream("rtmp://test/test")
