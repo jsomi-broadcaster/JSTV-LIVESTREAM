@@ -346,6 +346,22 @@ private fun testBuildMultiStream(): Boolean {
         return true
     } catch (e: Throwable) { return false }
 }
+   private fun logMultiStreamMethods() {
+    try {
+        val c = MultiStream::class.java
+        Log.e("JSTV_MULTI", "=== MultiStream methods ===")
+        for (m in c.methods) {
+            Log.e("JSTV_MULTI", m.toString())
+        }
+        Log.e("JSTV_MULTI", "=== Inner classes ===")
+        for (inner in c.declaredClasses) {
+            Log.e("JSTV_MULTI", inner.name)
+        }
+        Log.e("JSTV_MULTI", "=== End ===")
+    } catch (e: Throwable) {
+        Log.e("JSTV_MULTI", "log failed: $e")
+    }
+}
     private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
