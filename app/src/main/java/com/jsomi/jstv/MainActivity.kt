@@ -345,13 +345,11 @@ private fun testBuildMultiStream(): Boolean {
                  ms.startPreview(openGlView)
         return true
     } catch (e: Throwable) { return false }
-}
+    }
     private fun testStartMultiStream(): Boolean {
     try {
         val ms = multiStream ?: return false
-        ms.startStream("rtmp://a/a", MultiType.RTMP, 0)
-        ms.startStream("rtmp://b/b", MultiType.RTMP, 1)
-        ms.startStream("rtmp://c/c", MultiType.RTMP, 2)
+        ms.startStream()
         return true
     } catch (e: Throwable) { return false }
 }
