@@ -608,14 +608,14 @@ rtmpCamera?.startStream(primaryUrl)
     }.start()
 }
 inner class JsBridge { 
-@JavascriptInterface
-fun logoutFacebook() { runOnUiThread { try { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}; try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this, "Facebook logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
+        @JavascriptInterface
+        fun logoutFacebook() { runOnUiThread { try { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}; try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this@MainActivity, "Facebook logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
 
-@JavascriptInterface
-fun logoutYouTube() { runOnUiThread { try { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this, "YouTube logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
+        @JavascriptInterface
+        fun logoutYouTube() { runOnUiThread { try { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this@MainActivity, "YouTube logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
 
-@JavascriptInterface
-fun logoutTikTok() { runOnUiThread { try { prefs().edit().remove("tiktok_key").remove("tiktok_rtmp").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvTiktokRemoved();", null); Toast.makeText(this, "TikTok logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
+        @JavascriptInterface
+        fun logoutTikTok() { runOnUiThread { try { prefs().edit().remove("tiktok_key").remove("tiktok_rtmp").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvTiktokRemoved();", null); Toast.makeText(this@MainActivity, "TikTok logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
