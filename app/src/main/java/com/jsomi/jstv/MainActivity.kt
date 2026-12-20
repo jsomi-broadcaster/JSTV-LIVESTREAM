@@ -649,7 +649,7 @@ inner class JsBridge {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
-        try { multiCamera2 = MultiCamera2(openGlView, arrayOf(this, this, this), null) } catch (e: Throwable) { Log.e("JSTV_STREAM", "MultiCamera2 failed", e); multiCamera2 = null }
+        multiCamera2 = MultiCamera2(openGlView, arrayOf(this, this, this), null, null, null)
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
