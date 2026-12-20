@@ -337,7 +337,7 @@ override fun onAuthSuccess() {}
 
     private fun startCameraPreview() {
     try {
-        val cam = rtmpCamera ?: return
+        val cam = multiCamera2 ?: return
         if (isStartingPreview) return
         isStartingPreview = true
         try {
@@ -354,7 +354,7 @@ override fun onAuthSuccess() {}
 
 private fun flipCamera() {
     try {
-        val cam = rtmpCamera ?: return
+        val cam = multiCamera2 ?: return
         if (!cam.isOnPreview && !cam.isStreaming) return
         cam.switchCamera()
         currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
