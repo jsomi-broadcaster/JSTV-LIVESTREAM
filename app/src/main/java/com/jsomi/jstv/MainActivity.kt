@@ -345,7 +345,7 @@ private fun startCameraPreview() {
                 multiStream = ms
             }
             if (!isEncoderPrepared) {
-                try { ms.prepareVideo(1280, 720, 30, 2000 * 1024, 0) } catch (_: Throwable) {}
+                try { ms.prepareVideo(1280, 720, 30, 2000 * 1024, false, 0) } catch (_: Throwable) {}
                 try { ms.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
                 isEncoderPrepared = true
             }
