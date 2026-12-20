@@ -345,37 +345,36 @@ private fun testBuildMultiStream(): Boolean {
                  ms.startPreview(openGlView)
         return true
     } catch (e: Throwable) { return false }
-}
-   private fun logMultiStreamMethods() {
+    }
+    private fun logMultiStreamMethods() {
     try {
         val c = MultiStream::class.java
-        Log.e("JSTV_MULTI", "=== MultiStream methods ===")
+        val sb = StringBuilder()
+        sb.append("MultiStream buttons:\n\n")
         for (m in c.methods) {
-            Log.e("JSTV_MULTI", m.toString())
+            val s = m.toString()
+            if (s.contains("startStream") || s.contains("stopStream") || s.contains("prepare") || s.contains("isStreaming")) {
+                sb.append(s).append("\n\n")
+            }
         }
-        Log.e("JSTV_MULTI", "=== Inner classes ===")
+        sb.append("Inner classes:\n")
         for (inner in c.declaredClasses) {
-            Log.e("JSTV_MULTI", inner.name)
+            sb.append(inner.name).append("\n")
         }
-        Log.e("JSTV_MULTI", "=== End ===")
+        val text = sb.toString()
+        Log.e("JSTV_MULTI", text)
+        runOnUiThread {
+            try {
+                AlertDialog.Builder(this)
+                    .setTitle("MultiStream - real API")
+                    .setMessage(text)
+                    .setPositiveButton("OK", null)
+                    .show()
+            } catch (e: Throwable) {}
+        }
     } catch (e: Throwable) {
         Log.e("JSTV_MULTI", "log failed: $e")
     }
-}
-    private fun testStartMultiStream(): Boolean {
-    try {
-        val ms = multiStream ?: return false
-            ms.startStream("rtmp://test/test")
-        return true
-    } catch (e: Throwable) { return false }
-}
-    private fun prepareMultiStream(): Boolean {
-    try {
-        val ms = multiStream ?: return false
-        val v = ms.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
-                val a = ms.prepareAudio(128 * 1024, true, 44100, false, false)
-        return v && a
-    } catch (e: Throwable) { return false }
 }
     private fun startCameraPreview() {
     try {
