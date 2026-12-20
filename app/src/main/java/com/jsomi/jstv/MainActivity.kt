@@ -545,14 +545,11 @@ private fun startRealStream() {
             }
 
 try {
-// PEDRO 2.8.2 - 1 encoder, 1 DIRECT destination. Others get copy from server.
-val primaryUrl = when {
-    wantYt -> ytJstvUrl
-    wantFb -> fbJstvUrl
-    wantTikTok -> tiktokJstvUrl
-    else -> ""
-}
-rtmpCamera?.startStream(primaryUrl)
+    // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
+    var idx = 0
+    if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, idx, ytJstvUrl); idx++ }
+    if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, idx, fbJstvUrl); idx++ }
+    if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, idx, tiktokJstvUrl); idx++ }
 } catch (e: Exception) {
     Log.e("JSTV", "startStream failed: ${e.message}")
 }
