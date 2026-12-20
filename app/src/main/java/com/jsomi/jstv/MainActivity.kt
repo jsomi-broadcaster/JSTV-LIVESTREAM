@@ -657,7 +657,6 @@ inner class JsBridge {
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
         try { rtmpCamera = RtmpCamera2(openGlView, this) } catch (e: Throwable) { Log.e("JSTV_STREAM", "RtmpCamera2 failed", e); rtmpCamera = null }
        try { multiStream = MultiStream(this, arrayOf(this, this, this), null, null, null) } catch (e: Throwable) { Log.e("JSTV_STREAM", "MultiStream failed", e); multiStream = null }
-        try { logMultiStreamMethods() } catch (e: Throwable) {}
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
