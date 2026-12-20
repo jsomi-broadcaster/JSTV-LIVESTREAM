@@ -534,11 +534,9 @@ try {
 
     Thread {
         try {
-            try { rtmpCamera?.stopStream() } catch (e: Exception) {}
+            try { multiCamera2?.stopStream() } catch (e: Exception) {}
             try { Thread.sleep(3000) } catch (e: Exception) {}
-            try { rtmpCamera?.stopPreview() } catch (e: Exception) {}
-
-            isLive = false
+            try { multiCamera2?.stopPreview() } catch (e: Exception) {} = false
             isEncoderPrepared = false
             isStartingPreview = false
 
