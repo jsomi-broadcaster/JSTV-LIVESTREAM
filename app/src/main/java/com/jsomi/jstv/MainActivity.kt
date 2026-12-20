@@ -32,6 +32,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.multiple.MultiStream
