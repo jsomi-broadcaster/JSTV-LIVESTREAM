@@ -332,24 +332,62 @@ override fun onAuthSuccess() {}
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
     }
-
-private fun startCameraPreview() {
+private fun testBuildMultiStream(): Boolean {
     try {
+        val ms = MultiStream(this, arrayOf<ConnectChecker>(this), null, null, null)
+        multiStream = ms
+        return true
+    } catch (e: Throwable) { return false }
+}
+    private fun testPreviewMultiStream(): Boolean {
+    try {
+        val ms = multiStream ?: return false
+                 ms.startPreview(openGlView)
+        return true
+    } catch (e: Throwable) { return false }
+    }
+    private fun logMultiStreamMethods() {
+    try {
+        val c = MultiStream::class.java
+        val sb = StringBuilder()
+        sb.append("MultiStream buttons:\n\n")
+        for (m in c.methods) {
+            val s = m.toString()
+            if (s.contains("startStream") || s.contains("stopStream") || s.contains("prepare") || s.contains("isStreaming")) {
+                sb.append(s).append("\n\n")
+            }
+        }
+        sb.append("Inner classes:\n")
+        for (inner in c.declaredClasses) {
+            sb.append(inner.name).append("\n")
+        }
+        val text = sb.toString()
+        Log.e("JSTV_MULTI", text)
+        runOnUiThread {
+            try {
+                AlertDialog.Builder(this)
+                    .setTitle("MultiStream - real API")
+                    .setMessage(text)
+                    .setPositiveButton("OK", null)
+                    .show()
+            } catch (e: Throwable) {}
+        }
+    } catch (e: Throwable) {
+        Log.e("JSTV_MULTI", "log failed: $e")
+    }
+}
+    private fun startCameraPreview() {
+    try {
+        val cam = rtmpCamera ?: return
         if (isStartingPreview) return
         isStartingPreview = true
         try {
-            var ms = multiStream
-            if (ms == null) {
-                val checkers = Array(3) { this as ConnectChecker }
-                ms = MultiStream(this, checkers, null, null, null)
-                multiStream = ms
-            }
             if (!isEncoderPrepared) {
-                try { ms.prepareVideo(1280, 720, 30, 2000 * 1024, false, 0) } catch (_: Throwable) {}
-                try { ms.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
-                isEncoderPrepared = true
-            }
-            try { ms.startPreview(openGlView) } catch (_: Throwable) {}
+    try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0) } catch (_: Throwable) {}
+    try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
+    isEncoderPrepared = true
+}
+            if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
         } catch (_: Throwable) {}
         isStartingPreview = false
     } catch (_: Throwable) {}
@@ -657,6 +695,7 @@ inner class JsBridge {
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
         try { rtmpCamera = RtmpCamera2(openGlView, this) } catch (e: Throwable) { Log.e("JSTV_STREAM", "RtmpCamera2 failed", e); rtmpCamera = null }
        try { multiStream = MultiStream(this, arrayOf(this, this, this), null, null, null) } catch (e: Throwable) { Log.e("JSTV_STREAM", "MultiStream failed", e); multiStream = null }
+        try { logMultiStreamMethods() } catch (e: Throwable) {}
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
