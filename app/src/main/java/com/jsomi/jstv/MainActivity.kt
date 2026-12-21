@@ -435,15 +435,13 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
     // a = YouTube, b = Facebook, c = TikTok RTMP
-    wantFb = wantFbP; wantYt = wantYtP; wantTikTok = wantTikTokP; fbConnected = false; ytConnected = false; fbJstvUrl = ""; ytJstvUrl = ""; tiktokJstvUrl = ""
+    wantFb = wantFbP; wantYt = wantYtP; wantTikTok = wantTikTokP
+    fbConnected = false; ytConnected = false; tiktokConnected = false
+    fbJstvUrl = ""; ytJstvUrl = ""; tiktokJstvUrl = ""
     // (0,0,0) - NOTHING
     if (!wantFb && !wantYt && !wantTikTok) { Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show(); return }
     if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
     if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
-    // c - TikTok RTMP - Output(c) = (0,0,1)
-    // Output(a+c) - (1,0,1) - YouTube + TikTok
-    // Output(b+c) - (0,1,1) - Facebook + TikTok
-    // Output(a+b+c) - (1,1,1) - All three
     if (wantTikTok && tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
     if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - b", Toast.LENGTH_LONG).show(); return }
     if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - a", Toast.LENGTH_LONG).show(); return }
@@ -454,30 +452,23 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
 
     try {
         if (wantFb) {
-            // b - Facebook
-            // Output(b) - (0,1,0)
-            // Output(a+b) - (1,1,0)
-            // Output(b+c) - (0,1,1)
-            // Output(a+b+c) - (1,1,1)
             createFbLiveJstv {
                 try {
-                    fbConnected = fbJstvUrl.isNotEmpty()
-                    if (wantYt) { createYtLiveJstv { try { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } catch (t: Throwable) { pendingLive = false } } }
+                    // NO FAKE - fbConnected stays false until real fbChecker says success
+                    if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "FB CREATE FAILED - no RTMP URL from Facebook", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createFbLiveJstv }
+                    if (wantYt) { createYtLiveJstv { try { if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "YT CREATE FAILED - no RTMP URL from YouTube", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createYtLiveJstv }; startRealStream() } catch (t: Throwable) { pendingLive = false } } }
                     else { startRealStream() }
                 } catch (t: Throwable) { pendingLive = false }
             }
         } else if (wantYt) {
-            // a - YouTube
-            // Output(a) - (1,0,0)
-            // Output(a+b) - (1,1,0)
-            // Output(a+c) - (1,0,1)
-            // Output(a+b+c) - (1,1,1)
             createYtLiveJstv {
-                try { ytConnected = ytJstvUrl.isNotEmpty(); startRealStream() } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "YT callback crash: $t") }
+                try {
+                    // NO FAKE - ytConnected stays false until real ytChecker says success
+                    if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "YT CREATE FAILED - no RTMP URL from YouTube", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createYtLiveJstv }
+                    startRealStream()
+                } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "YT callback crash: $t") }
             }
         } else if (wantTikTok) {
-            // c alone - TikTok RTMP
-            // Output(c) - (0,0,1) - NO create, RTMP only
             startRealStream()
         }
     } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
@@ -504,50 +495,45 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            // Output(a) - (1,0,0) - YouTube only
-            // Output(a+b) - (1,1,0) - YouTube + Facebook
-            // Output(a+c) - (1,0,1) - YouTube + TikTok
-            // Output(a+b+c) - (1,1,1) - All three
             if (wantYt) {
                 if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD YOUTUBE first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-
-            // Output(b) - (0,1,0) - Facebook only
-            // Output(a+b) - (1,1,0) - YouTube + Facebook
-            // Output(b+c) - (0,1,1) - Facebook + TikTok
-            // Output(a+b+c) - (1,1,1) - All three
             if (wantFb) {
                 if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD FACEBOOK first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-
-            // Output(c) - (0,0,1) - TikTok RTMP only
-            // Output(a+c) - (1,0,1) - YouTube + TikTok
-            // Output(b+c) - (0,1,1) - Facebook + TikTok
-            // Output(a+b+c) - (1,1,1) - All three
             if (wantTikTok) {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-             
-              
-try {
-    // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
-    if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
-    if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
-    if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }
-} catch (e: Exception) {
-    Log.e("JSTV", "startStream failed: ${e.message}")
-}
-isLive = true
-pendingLive = false
-try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
-Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-} catch (t: Throwable) {
-    isLive = false; pendingLive = false
-    isEncoderPrepared = false
-    Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
-}
-}
+
+            try {
+                // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
+                if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
+                if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
+                if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }
+            } catch (e: Exception) {
+                pendingLive = false
+                Toast.makeText(this, "START FAILED: ${e.message}", Toast.LENGTH_LONG).show()
+                try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
+                return@runOnUiThread
+            }
+
+            // NO FAKE LIVE - stay pending until a real checker says onConnectionSuccess
+            // If nothing connects in 15s, tell the truth
+            openGlView.postDelayed({
+                if (pendingLive && !isLive) {
+                    pendingLive = false
+                    Toast.makeText(this, "NOT CONNECTED in 15s - check checker Toast above", Toast.LENGTH_LONG).show()
+                    try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
+                }
+            }, 15000)
+            Toast.makeText(this, "CONNECTING - waiting for real server...", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            isLive = false; pendingLive = false
+            isEncoderPrepared = false
+            Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+        }
+    }
 }
             private fun stopRealStream() {
     if (!isLive && !pendingLive) return
