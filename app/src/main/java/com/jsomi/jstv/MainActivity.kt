@@ -263,7 +263,7 @@ override fun onAuthSuccess() {}
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { val cam = multiCamera2 ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = rtmpCamera ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
+    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera2 ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
                 private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
@@ -467,7 +467,7 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            val cam = rtmpCamera
+            val cam = multiCamera
             if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             if (!cam.isOnPreview) {
                 pendingLive = true
@@ -871,13 +871,13 @@ setInterval(addLogoutButtons, 2000);
         Log.e("JSTV_STREAM", "onCreate failed", e)
     }
     }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (rtmpCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
     override fun onDestroy() {
     super.onDestroy()
-    try { rtmpCamera?.stopStream() } catch (e: Exception) {}
-    try { if (rtmpCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}
+    try { multiCamera?.stopStream() } catch (e: Exception) {}
+    try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
 }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
