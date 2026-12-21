@@ -49,32 +49,31 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var openGlView: OpenGlView
     private var multiCamera2: MultiCamera2? = null
     private val ytChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "YT Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Log.e("JSTV_STREAM", "YT connected"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Log.e("JSTV_STREAM", "YT Failed: $reason") } }
+    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
+    override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; pendingLive = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { ytConnected = false } }
-    override fun onAuthError() {}
+    override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
+    override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
 }
 
 private val fbChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "FB Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Log.e("JSTV_STREAM", "FB connected"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Log.e("JSTV_STREAM", "FB Failed: $reason") } }
+    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "FB CONNECTING...", Toast.LENGTH_SHORT).show() } }
+    override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.makeText(this@MainActivity, "FB REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; pendingLive = false; Toast.makeText(this@MainActivity, "FB REAL FAILED: $reason", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { fbConnected = false } }
-    override fun onAuthError() {}
+    override fun onDisconnect() { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB DISCONNECTED", Toast.LENGTH_LONG).show() } }
+    override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "FB AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
 }
 
 private val tiktokChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "TikTok Connecting: $url") }
-    override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Log.e("JSTV_STREAM", "TikTok connected"); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokConnected = false; Log.e("JSTV_STREAM", "TikTok Failed: $reason") } }
+    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "TikTok CONNECTING...", Toast.LENGTH_SHORT).show() } }
+    override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Toast.makeText(this@MainActivity, "TikTok REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onNewBitrate(bitrate: Long) {}
-    override fun onDisconnect() { runOnUiThread { tiktokConnected = false } }
-    override fun onAuthError() {}
+    override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
+    override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
 }
     private var isLive = false
