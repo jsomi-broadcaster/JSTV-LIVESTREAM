@@ -467,7 +467,7 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            val cam = multiCamera
+            val cam = multiCamera2
             if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             if (!cam.isOnPreview) {
                 pendingLive = true
@@ -871,13 +871,13 @@ setInterval(addLogoutButtons, 2000);
         Log.e("JSTV_STREAM", "onCreate failed", e)
     }
     }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera?.isOnPreview == true) rtmpCamera?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (rtmpCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {} }
     override fun onDestroy() {
     super.onDestroy()
-    try { multiCamera?.stopStream() } catch (e: Exception) {}
-    try { if (multiCamera?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
+    try { multiCamera2?.stopStream() } catch (e: Exception) {}
+    try { if (multiCamera2?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
 }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
