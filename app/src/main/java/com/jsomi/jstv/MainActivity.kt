@@ -47,8 +47,6 @@ import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var rtmpCamera: RtmpCamera2? = null
-    // 1 camera only - rtmpCamera is the only encoder
     private var multiCamera2: MultiCamera2? = null
     private var isLive = false
     private var pendingLive = false
