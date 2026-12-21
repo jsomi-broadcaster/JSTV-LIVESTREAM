@@ -71,6 +71,7 @@ private val fbChecker = object : ConnectChecker {
 private val tiktokChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "TikTok CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Toast.makeText(this@MainActivity, "TikTok REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokConnected = false; pendingLive = false; Toast.makeText(this@MainActivity, "TikTok REAL FAILED: $reason", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onNewBitrate(bitrate: Long) {}
     override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
