@@ -48,6 +48,35 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
     private var multiCamera2: MultiCamera2? = null
+    private val ytChecker = object : ConnectChecker {
+    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "YT Connecting: $url") }
+    override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Log.e("JSTV_STREAM", "YT connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Log.e("JSTV_STREAM", "YT Failed: $reason") } }
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() { runOnUiThread { ytConnected = false } }
+    override fun onAuthError() {}
+    override fun onAuthSuccess() {}
+}
+
+private val fbChecker = object : ConnectChecker {
+    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "FB Connecting: $url") }
+    override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Log.e("JSTV_STREAM", "FB connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Log.e("JSTV_STREAM", "FB Failed: $reason") } }
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() { runOnUiThread { fbConnected = false } }
+    override fun onAuthError() {}
+    override fun onAuthSuccess() {}
+}
+
+private val tiktokChecker = object : ConnectChecker {
+    override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "TikTok Connecting: $url") }
+    override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Log.e("JSTV_STREAM", "TikTok connected"); onAnyRealConnected() } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokConnected = false; Log.e("JSTV_STREAM", "TikTok Failed: $reason") } }
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() { runOnUiThread { tiktokConnected = false } }
+    override fun onAuthError() {}
+    override fun onAuthSuccess() {}
+}
     private var isLive = false
     private var pendingLive = false
     private var isStartingPreview = false
