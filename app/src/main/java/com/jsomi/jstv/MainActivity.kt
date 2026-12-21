@@ -533,19 +533,23 @@ private fun startRealStream() {
               
 try {
     // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
-              if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
-              if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
-              if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }            isLive = true
-                pendingLive = false
-                try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
-                Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
-              } catch (t: Throwable) {
-                isLive = false; pendingLive = false
-                isEncoderPrepared = false
-                Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
+    if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
+    if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }
+} catch (e: Exception) {
+    Log.e("JSTV", "startStream failed: ${e.message}")
+}
+isLive = true
+pendingLive = false
+try { webView.evaluateJavascript("onRealLive();", null) } catch (t: Throwable) {}
+Toast.makeText(this, "LIVE - Real Stream Started", Toast.LENGTH_SHORT).show()
+} catch (t: Throwable) {
+    isLive = false; pendingLive = false
+    isEncoderPrepared = false
+    Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+}
+}
+}
             private fun stopRealStream() {
     if (!isLive && !pendingLive) return
     pendingLive = false
