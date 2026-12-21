@@ -877,7 +877,7 @@ setInterval(addLogoutButtons, 2000);
     override fun onDestroy() {
     super.onDestroy()
     try { multiCamera2?.stopStream() } catch (e: Exception) {}
-    try { if (multiCamera2?.isOnPreview == true) multiCamera?.stopPreview() } catch (e: Exception) {}
+    try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {}
 }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
