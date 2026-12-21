@@ -529,8 +529,10 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
-
-
+             
+              
+try {
+    // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
               if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
               if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
               if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }            isLive = true
