@@ -530,11 +530,12 @@ private fun startRealStream() {
                 if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
             }
 
-            try {
-                // PEDRO 2.8.2 MultiCamera2 - 1 encoder, 3 RTMP destinations
+                        try {
+                Toast.makeText(this, "STREAM TRY - preview=" + cam.isOnPreview + " streaming=" + cam.isStreaming, Toast.LENGTH_LONG).show()
                 if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
                 if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
                 if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }
+                Toast.makeText(this, "STREAM AFTER - streaming=" + cam.isStreaming, Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 pendingLive = false
                 Toast.makeText(this, "START FAILED: ${e.message}", Toast.LENGTH_LONG).show()
