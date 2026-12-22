@@ -387,20 +387,35 @@ override fun onAuthSuccess() {}
     }
 
     private fun startCameraPreview() {
+    val cam = multiCamera2 ?: return
+    if (isStartingPreview) return
+    isStartingPreview = true
     try {
-        val cam = multiCamera2 ?: return
-        if (isStartingPreview) return
-        isStartingPreview = true
-        try {
-            if (!isEncoderPrepared) {
-    try { cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0) } catch (_: Throwable) {}
-    try { cam.prepareAudio(128 * 1024, 44100, true, false, false) } catch (_: Throwable) {}
-    isEncoderPrepared = true
-}
-            if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview()
-        } catch (_: Throwable) {}
+        if (!isEncoderPrepared) {
+            val videoPrepared = try {
+                cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+                true
+            } catch (e: Exception) {
+                Log.e("CameraPreview", "Failed to prepare video", e)
+                false
+            }
+            val audioPrepared = try {
+                cam.prepareAudio(128 * 1024, 44100, true, false, false)
+                true
+            } catch (e: Exception) {
+                Log.e("CameraPreview", "Failed to prepare audio", e)
+                false
+            }
+            isEncoderPrepared = videoPrepared && audioPrepared
+        }
+        if (!cam.isOnPreview && !cam.isStreaming) {
+            cam.startPreview()
+        }
+    } catch (e: Exception) {
+        Log.e("CameraPreview", "Error starting camera preview", e)
+    } finally {
         isStartingPreview = false
-    } catch (_: Throwable) {}
+    }
 }
 
 private fun flipCamera() {
