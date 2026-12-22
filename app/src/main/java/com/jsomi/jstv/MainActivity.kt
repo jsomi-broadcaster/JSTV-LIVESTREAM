@@ -181,7 +181,7 @@ private val tiktokChecker = object : ConnectChecker {
         } catch (e: Exception) {}
     }
 
-    // GENERIC CHECKER - UNUSED - MultiCamera2 uses ytChecker / fbChecker / tiktokChecker above
+// GENERIC CHECKER - UNUSED - MultiCamera2 uses ytChecker / fbChecker / tiktokChecker above
 // This one must NEVER mark any platform connected, or it lies about all 3
 override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Generic checker started (ignored): $url") }
 override fun onConnectionSuccess() { runOnUiThread {
@@ -203,41 +203,6 @@ override fun onAuthError() { runOnUiThread {
     // DO NOT call onRealFailed() here
 } }
 override fun onAuthSuccess() {}
-
-override fun onConnectionFailed(reason: String) { runOnUiThread {
-    Log.e("JSTV_STREAM", "Failed: $reason")
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    Toast.makeText(this, "Stream failed: $reason - Login again", Toast.LENGTH_LONG).show()
-    if (pendingLive) { pendingLive = false; safeJs("onRealFailed();") }
-} }
-override fun onNewBitrate(bitrate: Long) {}
-override fun onDisconnect() { runOnUiThread {
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    if (isLive) { isLive = false; pendingLive = false; safeJs("onRealFailed();") }
-} }
-override fun onAuthError() { runOnUiThread {
-    isLive = false; pendingLive = false
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show()
-    safeJs("onRealFailed();")
-} }
-override fun onAuthSuccess() {}
-    // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
-    private fun onAnyRealConnected() {
-        if (!pendingLive || isLive) return
-        val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected) || (wantTikTok && tiktokConnected)
-        if (!anyConnected) return
-        jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
-        pendingLive = false; isLive = true
-        val dests = mutableListOf<String>()
-        if (wantYt && ytConnected) dests.add("YouTube")
-        if (wantFb && fbConnected) dests.add("Facebook")
-        if (wantTikTok && tiktokConnected) dests.add("TikTok")
-        if (dests.isEmpty()) { pendingLive = false; isLive = false; safeJs("onRealFailed();"); return }
-        safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
-        safeJs("onJstvConnected();")
-        safeJs("onRealLive();")
-    }
 
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
