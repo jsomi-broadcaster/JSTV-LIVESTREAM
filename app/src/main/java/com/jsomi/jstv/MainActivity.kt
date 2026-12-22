@@ -662,18 +662,12 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            // 4. CRITICAL FIX: Prepare video and audio encoders before streaming
-            if (!cam.isStreaming && !isEncoderPrepared) {
-                val videoReady = cam.prepareVideo(1280, 720, 30, 2500 * 1024, 0)
-                val audioReady = cam.prepareAudio(128 * 1024, 44100, true)
-                if (!videoReady || !audioReady) {
-                    pendingLive = false
-                    Toast.makeText(this, "Failed to prepare audio/video encoder", Toast.LENGTH_LONG).show()
-                    notifyWebViewFailed()
-                    return@runOnUiThread
-                }
-                isEncoderPrepared = true
-            }
+            if (!isEncoderPrepared) {
+    pendingLive = false
+    Toast.makeText(this, "Encoder not ready - restart preview", Toast.LENGTH_LONG).show()
+    notifyWebViewFailed()
+    return@runOnUiThread
+}
 
             // 5. Start the active streams
             pendingLive = true
