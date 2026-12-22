@@ -171,17 +171,41 @@ private val tiktokChecker = object : ConnectChecker {
         layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 1280, 720); overlayView = layout; return layout
     }
     private fun refreshOverlayView() {
-        try {
-            if (overlayView == null) buildOverlayView()
-            overlayLogoTv?.text = streamLogo; overlayTitleTv?.text = streamTitle + "\n" + streamSubtitle; overlayHeadingTv?.text = streamHeading; overlayScrollTv?.text = streamScroll
-            overlayLogoTv?.visibility = if (showLogoOnStream) View.VISIBLE else View.GONE
-            overlayTitleTv?.visibility = if (showTitleOnStream) View.VISIBLE else View.GONE
-            overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
-            overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
-            overlayView?.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); overlayView?.layout(0, 0, 1280, 720); overlayView?.invalidate()
-        } catch (e: Exception) {}
-    }
+    try {
+        if (overlayView == null) buildOverlayView()
+        val view = overlayView ?: return
 
+        // 1. Update text only if it changed (prevents marquee/scroll resets)
+        if (overlayLogoTv?.text != streamLogo) {
+            overlayLogoTv?.text = streamLogo
+        }
+        val combinedTitle = if (streamSubtitle.isBlank()) streamTitle else "$streamTitle\n$streamSubtitle"
+        if (overlayTitleTv?.text != combinedTitle) {
+            overlayTitleTv?.text = combinedTitle
+        }
+        if (overlayHeadingTv?.text != streamHeading) {
+            overlayHeadingTv?.text = streamHeading
+        }
+        if (overlayScrollTv?.text != streamScroll) {
+            overlayScrollTv?.text = streamScroll
+        }
+
+        // 2. Update visibility
+        overlayLogoTv?.visibility = if (showLogoOnStream) View.VISIBLE else View.GONE
+        overlayTitleTv?.visibility = if (showTitleOnStream) View.VISIBLE else View.GONE
+        overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
+        overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
+
+        // 3. Measure using proper MeasureSpecs matching your 1280x720 canvas
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, 1280, 720)
+        view.invalidate()
+    } catch (e: Exception) {
+        android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
+    }
+}
     
 // GENERIC CHECKER - UNUSED - MultiCamera2 uses ytChecker / fbChecker / tiktokChecker
 // This one must NEVER mark any platform connected, or it lies about all 3
