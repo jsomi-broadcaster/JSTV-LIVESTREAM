@@ -211,7 +211,7 @@ override fun onAuthSuccess() {}
         if (!pendingLive) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected) || (wantTikTok && tiktokConnected)
         if (!anyConnected) return
-        if (wantYt && ytConnected && !ytHasVideo) { Toast.makeText(this, "YT CONNECTED - waiting for VIDEO...", Toast.LENGTH_SHORT).show(); return }
+        
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
         pendingLive = false; isLive = true
         val dests = mutableListOf<String>()
