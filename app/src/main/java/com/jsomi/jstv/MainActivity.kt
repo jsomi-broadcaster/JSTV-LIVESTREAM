@@ -202,7 +202,6 @@ override fun onAuthError() { runOnUiThread {
     Log.e("JSTV_STREAM", "Generic checker auth error IGNORED")
     // DO NOT call onRealFailed() here
 } }
-override fun onAuthSuccess() {}
 
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
