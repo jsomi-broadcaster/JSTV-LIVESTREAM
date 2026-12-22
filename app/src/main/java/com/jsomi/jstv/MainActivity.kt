@@ -285,7 +285,11 @@ override fun onAuthSuccess() {}
             val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
             if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
             ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
-            httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { onReady() }
+            httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { body3 ->
+    Log.e("JSTV_STREAM", "YT bind reply: $body3")
+    Toast.makeText(this, "YT bind: $body3", Toast.LENGTH_LONG).show()
+    onReady()
+}
         }
     }
 }
