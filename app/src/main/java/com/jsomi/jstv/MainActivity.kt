@@ -118,6 +118,7 @@ private val tiktokChecker = object : ConnectChecker {
     private var fbPageToken = ""
     private var fbUserToken = ""
     private var ytAccessToken = ""
+    private var ytChannelId = ""
     private var fbJstvUrl = ""
     private var ytJstvUrl = ""
     private var wantFb = false
@@ -332,6 +333,28 @@ override fun onAuthSuccess() {}
         val url = "https://www.facebook.com/v18.0/dialog/oauth?client_id=$FACEBOOK_APP_ID&redirect_uri=https%3A%2F%2Fjsomi-broadcaster.github.io%2FJSTV-LIVESTREAM%2Flogin_success.html&display=popup&response_type=token&scope=public_profile,email,pages_manage_posts,pages_read_engagement,publish_video"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { fbUserToken = token; prefs().edit().putString("fb_user_token", token).apply(); fetchFbPagesJstv(token) } }
     }
+        private fun fetchYtChannelsJstv() {
+        httpGet("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&access_token=$ytAccessToken", ytAccessToken) { body ->
+            try {
+                val items = JSONObject(body).optJSONArray("items") ?: return@httpGet
+                val names = mutableListOf<String>(); val ids = mutableListOf<String>()
+                for (i in 0 until items.length()) {
+                    val o = items.getJSONObject(i)
+                    names.add(o.getJSONObject("snippet").optString("title"))
+                    ids.add(o.optString("id"))
+                }
+                if (names.isEmpty()) { Toast.makeText(this, "No YouTube Channel found. Create a Channel first.", Toast.LENGTH_LONG).show(); return@httpGet }
+                AlertDialog.Builder(this).setTitle("Pick YOUR YouTube Channel").setItems(names.toTypedArray()) { _, which ->
+                    ytChannelId = ids[which]
+                    prefs().edit().putString("yt_channel_id", ytChannelId).putString("yt_channel_name", names[which]).apply()
+                    val safe = names[which].replace("'", "")
+                    webView.evaluateJavascript("onJstvYtAdded('$safe');", null)
+                    Toast.makeText(this, "YouTube Added: ${names[which]}", Toast.LENGTH_LONG).show()
+                    createYtLiveJstv { }
+                }.show()
+            } catch (e: Exception) { Toast.makeText(this, "YouTube Channels failed: $body", Toast.LENGTH_LONG).show() }
+        }
+    }
     private fun fetchFbPagesJstv(userToken: String) {
         httpGet("https://graph.facebook.com/v18.0/me/accounts?access_token=$userToken&limit=50", "") { body ->
             try {
@@ -339,11 +362,12 @@ override fun onAuthSuccess() {}
                 val names = mutableListOf<String>(); val ids = mutableListOf<String>(); val toks = mutableListOf<String>()
                 for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); names.add(o.optString("name")); ids.add(o.optString("id")); toks.add(o.optString("access_token")) }
                 if (names.isEmpty()) { Toast.makeText(this, "No Facebook Page found. Create a Page first.", Toast.LENGTH_LONG).show(); return@httpGet }
-                AlertDialog.Builder(this).setTitle("Pick YOUR Facebook Page").setItems(names.toTypedArray()) { _, which ->
+                    AlertDialog.Builder(this).setTitle("Pick YOUR Facebook Page").setItems(names.toTypedArray()) { _, which ->
                     fbPageId = ids[which]; fbPageToken = toks[which]
                     prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply()
                     webView.evaluateJavascript("onJstvFbAdded('${names[which].replace("'", "")}');", null)
                     Toast.makeText(this, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show()
+                    createFbLiveJstv { }
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
@@ -363,7 +387,7 @@ override fun onAuthSuccess() {}
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
         val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
-        showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); webView.evaluateJavascript("onJstvYtAdded();", null); Toast.makeText(this@MainActivity, "YouTube Added - YOUR Channel", Toast.LENGTH_LONG).show() } }
+        showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); fetchYtChannelsJstv() } }
     }
 
     private fun startCameraPreview() {
@@ -845,8 +869,8 @@ inner class JsBridge {
         function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';platformTicked.tiktok=safeGet('jstv_tick_tiktok')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='CONNECTED - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#00ff88'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='CONNECTED - YOUR YouTube Channel';document.getElementById('ytJstvState').style.color='#00ff88'}if(safeGet('jstv_tiktok_rtmp')){platformAdded.tiktok=true;var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}var ttIn=document.getElementById('tiktokKeyInput');if(ttIn)ttIn.value=safeGet('jstv_tiktok_rtmp')}}catch(e){}}
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
-        function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='CONNECTED - '+name;document.getElementById('fbJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
-        function onJstvYtAdded(){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');document.getElementById('ytJstvState').innerText='CONNECTED - YOUR YouTube Channel';document.getElementById('ytJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added')}
+        function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='CONNECTED - '+name;document.getElementById('fbJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: 
+        function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='CONNECTED - '+(name||'YOUR YouTube Channel');document.getElementById('ytJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||''))}
         function saveTikTokRtmp(){var v=document.getElementById('tiktokKeyInput').value.trim();if(!v){alert('Paste TikTok RTMP first');return}safeSet('jstv_tiktok_rtmp',v);platformAdded.tiktok=true;platformTicked.tiktok=true;safeSet('jstv_tick_tiktok','1');if(window.Android)Android.saveTikTokRtmp(v);var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}refreshPlatformUI();syncTickBoxes();alert('TikTok RTMP Saved - c ready')}
         function onJstvFbRemoved(){platformAdded.fb=false;platformTicked.fb=false;safeSet('jstv_jstv_fb','0');safeSet('jstv_tick_fb','0');document.getElementById('fbJstvState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
         function onJstvYtRemoved(){platformAdded.yt=false;platformTicked.yt=false;safeSet('jstv_jstv_yt','0');safeSet('jstv_tick_yt','0');document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
