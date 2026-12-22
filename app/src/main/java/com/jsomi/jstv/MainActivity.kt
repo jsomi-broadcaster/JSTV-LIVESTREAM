@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-    override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (bitrate > 0 && !ytHasVideo) { ytHasVideo = true; Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show() } } }
+    override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (bitrate > 0 && !ytHasVideo) { ytHasVideo = true; Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show(); onAnyRealConnected() } } }
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
@@ -211,6 +211,7 @@ override fun onAuthSuccess() {}
         if (!pendingLive) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected) || (wantTikTok && tiktokConnected)
         if (!anyConnected) return
+        if (wantYt && ytConnected && !ytHasVideo) { Toast.makeText(this, "YT CONNECTED - waiting for VIDEO...", Toast.LENGTH_SHORT).show(); return }
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
         pendingLive = false; isLive = true
         val dests = mutableListOf<String>()
