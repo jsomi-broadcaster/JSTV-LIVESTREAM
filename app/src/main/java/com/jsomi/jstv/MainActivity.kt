@@ -584,9 +584,10 @@ private fun startRealStream() {
 
             runOnUiThread {
                 try {
+                    val _ended = mutableListOf<String>(); if (wantYt) _ended.add("YouTube"); if (wantFb) _ended.add("Facebook"); if (wantTikTok) _ended.add("TikTok")
                     AlertDialog.Builder(this)
                         .setTitle("Live session has ended")
-                        .setMessage("Your live session has ended on all destinations.")
+                        .setMessage("Live stopped." + (if (_ended.isNotEmpty()) " Stopped on: " + _ended.joinToString(" + ") + "." else " No destination was live."))
                         .setCancelable(false)
                         .setPositiveButton("OK") { d, _ ->
                             d.dismiss()
@@ -860,7 +861,7 @@ inner class JsBridge {
         function togglePauseLive(){if(!isLive){alert('Start LIVE first');return}if(!isPaused){isPaused=true;document.getElementById('pauseBtn').innerText='RESUME';document.getElementById('pauseBanner').style.display='block';let s=document.getElementById('ovSaver');s.style.display='flex';document.getElementById('ovSaverTitle').innerText='PAUSED - BE RIGHT BACK';document.getElementById('ovSaverSub').innerText='Jehovah Shalom TV - Please wait';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs)+' • PAUSED';if(window.Android)Android.pauseLive();alert('PAUSED - Tap RESUME - Live does NOT end.')}else{resumeLive()}}
         function resumeLive(){isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs);if(window.Android)Android.resumeLive();alert('RESUMED')}
         function switchToFileLive(){if(!isLive){alert('Start LIVE first');return}if(currentLiveMode==='loop'){setLiveMode('camera');document.getElementById('fileLiveBtn').innerText='FILE';alert('Back to CAMERA - Still LIVE')}else{if(!loopUrl){alert('No File yet - Go to STUDIO > LOOP FILE > Upload first');return}setLiveMode('loop');document.getElementById('fileLiveBtn').innerText='CAMERA';alert('Now showing FILE - Still LIVE.')}}
-        function tapPlatform(which){alert('Comments: Open Facebook / YouTube / TikTok app to see real comments.');if(window.Android)Android.openPlatformStudio(which)}
+        function tapPlatform(which){var _n=(which==='fb'||which==='facebook')?'Facebook':(which==='tiktok'||which==='tt')?'TikTok':'YouTube';alert('Opening '+_n+' Studio. Comments are inside '+_n+' app - JSTV does not fetch comments yet.');if(window.Android)Android.openPlatformStudio(which)}
         function setTick(which,checked){var w=(which==='fb'||which==='facebook')?'fb':(which==='tiktok'||which==='tt')?'tiktok':'yt';platformTicked[w]=!!checked;safeSet('jstv_tick_fb',platformTicked.fb?'1':'0');safeSet('jstv_tick_yt',platformTicked.yt?'1':'0');safeSet('jstv_tick_tiktok',platformTicked.tiktok?'1':'0');refreshPlatformUI();syncTickBoxes()}
         function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt, tt=!!platformTicked.tiktok;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var c=document.getElementById('chkTikTok');if(c)c.checked=tt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}var sTt=document.getElementById('chkTikTokState');if(sTt){sTt.innerText=tt?'TICKED - Will Go Live':'Not ticked';sTt.style.color=tt?'#00ff88':'#aaa'}}
         function refreshPlatformUI(){try{syncTickBoxes()}catch(e){}}
