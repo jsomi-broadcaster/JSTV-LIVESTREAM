@@ -596,21 +596,41 @@ private fun showToast(msg: String) {
     }
 }
              
+ private var connectTimeoutRunnable: Runnable? = null
+
 private fun startRealStream() {
     runOnUiThread {
         try {
-            if (isFinishing || isDestroyed) { pendingLive = false; return@runOnUiThread }
+            if (isFinishing || isDestroyed) {
+                pendingLive = false
+                return@runOnUiThread
+            }
 
-            // NO OUTPUT - (0,0,0)
+            // 1. Resolve URLs first before checking flags
+            if (wantTikTok && tiktokJstvUrl.isEmpty()) {
+                tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: ""
+            }
+            if (wantYt && ytJstvUrl.isEmpty()) wantYt = false
+            if (wantFb && fbJstvUrl.isEmpty()) wantFb = false
+            if (wantTikTok && tiktokJstvUrl.isEmpty()) wantTikTok = false
+
+            // 2. Abort early if no valid destination remains
             if (!wantYt && !wantFb && !wantTikTok) {
                 pendingLive = false
-                Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show()
-                try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
+                Toast.makeText(this, "Select at least one destination with a valid URL", Toast.LENGTH_LONG).show()
+                notifyWebViewFailed()
                 return@runOnUiThread
             }
 
             val cam = multiCamera2
-            if (cam == null) { pendingLive = false; Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            if (cam == null) {
+                pendingLive = false
+                Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
+                notifyWebViewFailed()
+                return@runOnUiThread
+            }
+
+            // 3. Start preview if needed
             if (!cam.isOnPreview) {
                 pendingLive = true
                 startCameraPreview()
@@ -618,43 +638,54 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            if (wantYt && ytJstvUrl.isEmpty()) { wantYt = false; Toast.makeText(this, "YT skipped - no URL", Toast.LENGTH_SHORT).show() }
-if (wantFb && fbJstvUrl.isEmpty()) { wantFb = false; Toast.makeText(this, "FB skipped - no URL", Toast.LENGTH_SHORT).show() }
-if (wantTikTok) {
-    if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
-    if (tiktokJstvUrl.isEmpty()) { wantTikTok = false; Toast.makeText(this, "TikTok skipped - no RTMP", Toast.LENGTH_SHORT).show() }
-}
-
-                        try {
-                Toast.makeText(this, "STREAM TRY - preview=" + cam.isOnPreview + " streaming=" + cam.isStreaming, Toast.LENGTH_LONG).show()
-                if (wantYt) { multiCamera2?.startStream(MultiType.RTMP, 0, ytJstvUrl) }
-                if (wantFb) { multiCamera2?.startStream(MultiType.RTMP, 1, fbJstvUrl) }
-                if (wantTikTok) { multiCamera2?.startStream(MultiType.RTMP, 2, tiktokJstvUrl) }
-                Toast.makeText(this, "STREAM AFTER - streaming=" + cam.isStreaming, Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                pendingLive = false
-                Toast.makeText(this, "START FAILED: ${e.message}", Toast.LENGTH_LONG).show()
-                try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
-                return@runOnUiThread
+            // 4. CRITICAL FIX: Prepare video and audio encoders before streaming
+            if (!cam.isStreaming && !isEncoderPrepared) {
+                val videoReady = cam.prepareVideo(1280, 720, 30, 2500 * 1024, 0)
+                val audioReady = cam.prepareAudio(128 * 1024, 44100, true)
+                if (!videoReady || !audioReady) {
+                    pendingLive = false
+                    Toast.makeText(this, "Failed to prepare audio/video encoder", Toast.LENGTH_LONG).show()
+                    notifyWebViewFailed()
+                    return@runOnUiThread
+                }
+                isEncoderPrepared = true
             }
 
-            // NO FAKE LIVE - stay pending until a real checker says onConnectionSuccess
-            // If nothing connects in 15s, tell the truth
-            openGlView.postDelayed({
+            // 5. Start the active streams
+            pendingLive = true
+            if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
+            if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
+            if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+
+            Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
+
+            // 6. Cancel any old timeout before scheduling a new 15s check
+            connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) }
+            connectTimeoutRunnable = Runnable {
                 if (pendingLive && !isLive) {
                     pendingLive = false
-                    Toast.makeText(this, "NOT CONNECTED in 15s - check checker Toast above", Toast.LENGTH_LONG).show()
-                    try { webView.evaluateJavascript("onRealFailed();", null) } catch (t: Throwable) {}
+                    Toast.makeText(this, "Connection timed out after 15s", Toast.LENGTH_LONG).show()
+                    notifyWebViewFailed()
                 }
-            }, 15000)
-            Toast.makeText(this, "CONNECTING - waiting for real server...", Toast.LENGTH_SHORT).show()
+            }
+            openGlView.postDelayed(connectTimeoutRunnable!!, 15000)
+
         } catch (t: Throwable) {
-            isLive = false; pendingLive = false
+            isLive = false
+            pendingLive = false
             isEncoderPrepared = false
-            Toast.makeText(this, "Start stream failed: $t", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Start stream failed: ${t.message}", Toast.LENGTH_LONG).show()
+            notifyWebViewFailed()
         }
     }
 }
+
+private fun notifyWebViewFailed() {
+    try {
+        webView.evaluateJavascript("onRealFailed();", null)
+    } catch (_: Throwable) {}
+}
+
             private fun stopRealStream() {
     if (!isLive && !pendingLive) return
     pendingLive = false
