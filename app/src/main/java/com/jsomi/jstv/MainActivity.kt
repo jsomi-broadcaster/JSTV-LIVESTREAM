@@ -481,7 +481,7 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
                 try {
                     // NO FAKE - fbConnected stays false until real fbChecker says success
                     if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "FB CREATE FAILED - no RTMP URL from Facebook", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createFbLiveJstv }
-                    if (wantYt) { createYtLiveJstv { try { if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "YT CREATE FAILED - no RTMP URL from YouTube", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createYtLiveJstv }; startRealStream() } catch (t: Throwable) { pendingLive = false } } }
+                    if (wantYt) { createYtLiveJstv { try { if (ytJstvUrl.isEmpty()) { wantYt = false; Toast.makeText(this, "YT skipped - FB still streaming", Toast.LENGTH_LONG).show() }; startRealStream() } catch (t: Throwable) { wantYt = false; startRealStream() } } }
                     else { startRealStream() }
                 } catch (t: Throwable) { pendingLive = false }
             }
@@ -520,16 +520,12 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            if (wantYt) {
-                if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD YOUTUBE first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            }
-            if (wantFb) {
-                if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Tap + ADD FACEBOOK first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            }
-            if (wantTikTok) {
-                if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
-                if (tiktokJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "Paste TikTok RTMP first", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-            }
+            if (wantYt && ytJstvUrl.isEmpty()) { wantYt = false; Toast.makeText(this, "YT skipped - no URL", Toast.LENGTH_SHORT).show() }
+if (wantFb && fbJstvUrl.isEmpty()) { wantFb = false; Toast.makeText(this, "FB skipped - no URL", Toast.LENGTH_SHORT).show() }
+if (wantTikTok) {
+    if (tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
+    if (tiktokJstvUrl.isEmpty()) { wantTikTok = false; Toast.makeText(this, "TikTok skipped - no RTMP", Toast.LENGTH_SHORT).show() }
+}
 
                         try {
                 Toast.makeText(this, "STREAM TRY - preview=" + cam.isOnPreview + " streaming=" + cam.isStreaming, Toast.LENGTH_LONG).show()
@@ -874,7 +870,7 @@ inner class JsBridge {
         function onJstvYtRemoved(){platformAdded.yt=false;platformTicked.yt=false;safeSet('jstv_jstv_yt','0');safeSet('jstv_tick_yt','0');document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
         function onJstvTiktokRemoved(){platformAdded.tiktok=false;platformTicked.tiktok=false;safeSet('jstv_tiktok_rtmp','');safeSet('jstv_tick_tiktok','0');var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='Not added - Paste TikTok RTMP';ttEl.style.color='#aaa'}refreshPlatformUI();syncTickBoxes();}
         function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt&&!platformTicked.tiktok){alert('Tick a or b or c first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page - b');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google - a');return}if(platformTicked.tiktok&&!platformAdded.tiktok){alert('Paste TikTok RTMP + tap SAVE - c');return}document.getElementById('studioPicker').style.display='none';playIntroThen(function(){doStartLiveJstv()})}
-        function doStartLiveJstv(){let dests=[];if(platformTicked.yt)dests.push('YouTube');if(platformTicked.fb)dests.push('Facebook');if(platformTicked.tiktok)dests.push('TikTok');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt,platformTicked.tiktok)}
+        function doStartLiveJstv(){enterLiveMode();let dests=[];if(platformTicked.yt)dests.push('YouTube');if(platformTicked.fb)dests.push('Facebook');if(platformTicked.tiktok)dests.push('TikTok');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt,platformTicked.tiktok)}
         function showConnecting(){document.getElementById('mainBtn').innerText='CONNECTING...'}
         function onJstvConnecting(){showConnecting()}
         function onJstvConnected(){document.getElementById('mainBtn').innerText='CONNECTING... - Waiting for server'}
