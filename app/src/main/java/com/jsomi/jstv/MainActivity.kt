@@ -458,8 +458,8 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     isLive = false
     pendingLive = false
     try { webView.evaluateJavascript("onLogoutAll();", null) } catch (_: Throwable) {}
-    Toast.makeText(this, "All destinations logged out", Toast.LENGTH_SHORT).show()
-} 
+    Toast.makeText(this, "Logged out - Facebook + Google signed out, TikTok RTMP cleared", Toast.LENGTH_SHORT).show()
+}
       
                 private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
@@ -867,7 +867,7 @@ inner class JsBridge {
         function refreshPlatformUI(){try{syncTickBoxes()}catch(e){}}
         function openOneStudio(){restoreKeys();document.getElementById('studioPicker').style.display='block';refreshPlatformUI()}
         function closeOneStudio(){document.getElementById('studioPicker').style.display='none'}
-        function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';platformTicked.tiktok=safeGet('jstv_tick_tiktok')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='CONNECTED - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#00ff88'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='CONNECTED - YOUR YouTube Channel';document.getElementById('ytJstvState').style.color='#00ff88'}if(safeGet('jstv_tiktok_rtmp')){platformAdded.tiktok=true;var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}var ttIn=document.getElementById('tiktokKeyInput');if(ttIn)ttIn.value=safeGet('jstv_tiktok_rtmp')}}catch(e){}}
+        function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';platformTicked.tiktok=safeGet('jstv_tick_tiktok')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='CONNECTED - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#00ff88'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='CONNECTED - '+(safeGet('jstv_jstv_yt_name')||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#00ff88'}if(safeGet('jstv_tiktok_rtmp')){platformAdded.tiktok=true;var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}var ttIn=document.getElementById('tiktokKeyInput');if(ttIn)ttIn.value=safeGet('jstv_tiktok_rtmp')}}catch(e){}}
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
         function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='CONNECTED - '+name;document.getElementById('fbJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
@@ -880,7 +880,7 @@ inner class JsBridge {
         function doStartLiveJstv(){let dests=[];if(platformTicked.yt)dests.push('YouTube');if(platformTicked.fb)dests.push('Facebook');if(platformTicked.tiktok)dests.push('TikTok');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt,platformTicked.tiktok)}
         function showConnecting(){document.getElementById('mainBtn').innerText='CONNECTING...'}
         function onJstvConnecting(){showConnecting()}
-        function onJstvConnected(){document.getElementById('mainBtn').innerText='LIVE - CONNECTED'}
+        function onJstvConnected(){document.getElementById('mainBtn').innerText='CONNECTING... - Waiting for server'}
         function onRealLive(){isLive=true;enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';document.getElementById('liveBottomDest').innerText=liveDests.join(' • ');startLiveTimer()}
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){onRealFailed()}
