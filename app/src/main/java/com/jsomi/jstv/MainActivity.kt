@@ -471,48 +471,131 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     try { webView.evaluateJavascript("onLogoutAll();", null) } catch (_: Throwable) {}
     Toast.makeText(this, "Logged out - Facebook + Google signed out, TikTok RTMP cleared", Toast.LENGTH_SHORT).show()
 }
-      
-                private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
-    if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
+      private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
+    if (pendingLive || isLive) {
+        Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show()
+        return
+    }
+
     // a = YouTube, b = Facebook, c = TikTok RTMP
-    wantFb = wantFbP; wantYt = wantYtP; wantTikTok = wantTikTokP
-    fbConnected = false; ytConnected = false; tiktokConnected = false; ytHasVideo = false
-    fbJstvUrl = ""; ytJstvUrl = ""; tiktokJstvUrl = ""
+    wantFb = wantFbP
+    wantYt = wantYtP
+    wantTikTok = wantTikTokP
+
+    fbConnected = false
+    ytConnected = false
+    tiktokConnected = false
+    ytHasVideo = false
+
+    fbJstvUrl = ""
+    ytJstvUrl = ""
+    tiktokJstvUrl = ""
+
     // (0,0,0) - NOTHING
-    if (!wantFb && !wantYt && !wantTikTok) { Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show(); return }
-    if (wantFb && fbPageToken.isEmpty()) { fbPageToken = prefs().getString("fb_page_token", "") ?: ""; fbPageId = prefs().getString("fb_page_id", "") ?: "" }
-    if (wantYt && ytAccessToken.isEmpty()) { ytAccessToken = prefs().getString("yt_token", "") ?: "" }
-    if (wantTikTok && tiktokJstvUrl.isEmpty()) { tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: "" }
-    if (wantFb && fbPageToken.isEmpty()) { Toast.makeText(this, "Tap + Add Facebook first - b", Toast.LENGTH_LONG).show(); return }
-    if (wantYt && ytAccessToken.isEmpty()) { Toast.makeText(this, "Tap + Add YouTube first - a", Toast.LENGTH_LONG).show(); return }
-    if (wantTikTok && tiktokJstvUrl.isEmpty()) { Toast.makeText(this, "Paste TikTok RTMP first - c", Toast.LENGTH_LONG).show(); return }
+    if (!wantFb && !wantYt && !wantTikTok) {
+        Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    if (wantFb && fbPageToken.isEmpty()) {
+        fbPageToken = prefs().getString("fb_page_token", "") ?: ""
+        fbPageId = prefs().getString("fb_page_id", "") ?: ""
+    }
+    if (wantYt && ytAccessToken.isEmpty()) {
+        ytAccessToken = prefs().getString("yt_token", "") ?: ""
+    }
+    if (wantTikTok && tiktokJstvUrl.isEmpty()) {
+        tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: ""
+    }
+
+    if (wantFb && fbPageToken.isEmpty()) {
+        Toast.makeText(this, "Tap + Add Facebook first - b", Toast.LENGTH_LONG).show()
+        return
+    }
+    if (wantYt && ytAccessToken.isEmpty()) {
+        Toast.makeText(this, "Tap + Add YouTube first - a", Toast.LENGTH_LONG).show()
+        return
+    }
+    if (wantTikTok && tiktokJstvUrl.isEmpty()) {
+        Toast.makeText(this, "Paste TikTok RTMP first - c", Toast.LENGTH_LONG).show()
+        return
+    }
 
     pendingLive = true
-    runOnUiThread { try { webView.evaluateJavascript("onJstvConnecting();", null) } catch (t: Throwable) {} }
+    safeJs("onJstvConnecting();")
 
     try {
         if (wantFb) {
             createFbLiveJstv {
                 try {
-                    // NO FAKE - fbConnected stays false until real fbChecker says success
-                    if (fbJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "FB CREATE FAILED - no RTMP URL from Facebook", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createFbLiveJstv }
-                    if (wantYt) { createYtLiveJstv { try { if (ytJstvUrl.isEmpty()) { wantYt = false; Toast.makeText(this, "YT skipped - FB still streaming", Toast.LENGTH_LONG).show() }; startRealStream() } catch (t: Throwable) { wantYt = false; startRealStream() } } }
-                    else { startRealStream() }
-                } catch (t: Throwable) { pendingLive = false }
+                    if (fbJstvUrl.isEmpty()) {
+                        wantFb = false
+                        showToast("FB CREATE FAILED - no RTMP URL from Facebook")
+                        // Abort only if no other platform is selected
+                        if (!wantYt && !wantTikTok) {
+                            failStreamStart()
+                            return@createFbLiveJstv
+                        }
+                    }
+
+                    if (wantYt) {
+                        proceedWithYouTube()
+                    } else {
+                        startRealStream()
+                    }
+                } catch (t: Throwable) {
+                    Log.e("JSTV_STREAM", "FB callback crash: $t")
+                    failStreamStart()
+                }
             }
         } else if (wantYt) {
-            createYtLiveJstv {
-                try {
-                    // NO FAKE - ytConnected stays false until real ytChecker says success
-                    if (ytJstvUrl.isEmpty()) { pendingLive = false; Toast.makeText(this, "YT CREATE FAILED - no RTMP URL from YouTube", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();"); return@createYtLiveJstv }
-                    startRealStream()
-                } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "YT callback crash: $t") }
-            }
+            proceedWithYouTube()
         } else if (wantTikTok) {
             startRealStream()
         }
-    } catch (t: Throwable) { pendingLive = false; Log.e("JSTV_STREAM", "startJstvLive crash: $t") }
+    } catch (t: Throwable) {
+        Log.e("JSTV_STREAM", "startJstvLive crash: $t")
+        failStreamStart()
+    }
 }
+
+private fun proceedWithYouTube() {
+    createYtLiveJstv {
+        try {
+            if (ytJstvUrl.isEmpty()) {
+                wantYt = false
+                if (wantFb || wantTikTok) {
+                    showToast("YT skipped - other platforms still streaming")
+                } else {
+                    showToast("YT CREATE FAILED - no RTMP URL from YouTube")
+                    failStreamStart()
+                    return@createYtLiveJstv
+                }
+            }
+            startRealStream()
+        } catch (t: Throwable) {
+            Log.e("JSTV_STREAM", "YT callback crash: $t")
+            if (wantFb || wantTikTok) {
+                wantYt = false
+                startRealStream()
+            } else {
+                failStreamStart()
+            }
+        }
+    }
+}
+
+private fun failStreamStart() {
+    pendingLive = false
+    safeJs("onRealFailed();")
+}
+
+private fun showToast(msg: String) {
+    runOnUiThread {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+}
+             
 private fun startRealStream() {
     runOnUiThread {
         try {
