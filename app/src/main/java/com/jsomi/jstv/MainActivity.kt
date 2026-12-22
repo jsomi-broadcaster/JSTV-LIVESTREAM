@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; pendingLive = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onNewBitrate(bitrate: Long) {}
+    override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (bitrate > 0 && !ytHasVideo) { ytHasVideo = true; Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show() } } }
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
@@ -79,6 +79,7 @@ private val tiktokChecker = object : ConnectChecker {
 }
     private var isLive = false
     private var pendingLive = false
+    private var ytHasVideo = false
     private var isStartingPreview = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var jstvTimeoutRunnable: Runnable? = null
@@ -459,7 +460,7 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }
     // a = YouTube, b = Facebook, c = TikTok RTMP
     wantFb = wantFbP; wantYt = wantYtP; wantTikTok = wantTikTokP
-    fbConnected = false; ytConnected = false; tiktokConnected = false
+    fbConnected = false; ytConnected = false; tiktokConnected = false; ytHasVideo = false
     fbJstvUrl = ""; ytJstvUrl = ""; tiktokJstvUrl = ""
     // (0,0,0) - NOTHING
     if (!wantFb && !wantYt && !wantTikTok) { Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show(); return }
