@@ -206,7 +206,8 @@ override fun onAuthError() { runOnUiThread {
 override fun onAuthSuccess() {}
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
-        if (!pendingLive || isLive) return
+        if (isLive) { val d2 = mutableListOf<String>(); if (wantYt && ytConnected) d2.add("YouTube"); if (wantFb && fbConnected) d2.add("Facebook"); if (wantTikTok && tiktokConnected) d2.add("TikTok"); safeUi { Toast.makeText(this, "LATE JOIN - " + d2.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }; safeJs("onLateLive('" + d2.joinToString(" • ") + "');"); return }
+        if (!pendingLive) return
         val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected) || (wantTikTok && tiktokConnected)
         if (!anyConnected) return
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
@@ -875,6 +876,7 @@ inner class JsBridge {
         function onJstvConnecting(){showConnecting()}
         function onJstvConnected(){document.getElementById('mainBtn').innerText='CONNECTING... - Waiting for server'}
         function onRealLive(){isLive=true;enterLiveMode();document.getElementById('liveBadge').style.display='block';document.getElementById('mainBtn').innerText='END LIVE';document.getElementById('liveBottomDest').innerText=liveDests.join(' • ');startLiveTimer()}
+        function onLateLive(s){if(!s)return;liveDests=s.split(' • ');var e=document.getElementById('liveBottomDest');if(e)e.innerText=s;var b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+fmtTime(liveSecs)+' • '+s}
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';saveLiveHistory(liveDests,Math.floor(liveSecs/60));alert('Live ended - Confirmed by Android. '+(liveDests.length?'Check '+liveDests.join(' + ')+'.':'No platform was live.'))}
         function mainAction(){if(!isLive){openIntroPage()}else{endLive()}}
