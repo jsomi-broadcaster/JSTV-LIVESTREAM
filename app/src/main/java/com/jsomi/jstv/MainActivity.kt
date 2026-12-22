@@ -182,32 +182,26 @@ private val tiktokChecker = object : ConnectChecker {
     }
 
     
-// REAL CONNECTION - JSTV - 1 camera, 1 checker for all destinations
-override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Connecting: $url") }
+// GENERIC CHECKER - UNUSED - MultiCamera2 uses ytChecker / fbChecker / tiktokChecker
+// This one must NEVER mark any platform connected, or it lies about all 3
+override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Generic checker started (ignored): $url") }
 override fun onConnectionSuccess() { runOnUiThread {
-    // Mark whichever destination we actually started
-    if (wantFb) fbConnected = true
-    if (wantYt) ytConnected = true
-    if (wantTikTok) tiktokConnected = true
-    Log.e("JSTV_STREAM", "REAL connected")
-    onAnyRealConnected()
+    Log.e("JSTV_STREAM", "Generic checker success IGNORED - waiting for per-destination checker")
+    // DO NOT set fbConnected / ytConnected / tiktokConnected here
+    // DO NOT call onAnyRealConnected() here
 } }
 override fun onConnectionFailed(reason: String) { runOnUiThread {
-    Log.e("JSTV_STREAM", "Failed: $reason")
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    Toast.makeText(this, "Stream failed: $reason - Login again", Toast.LENGTH_LONG).show()
-    if (pendingLive) { pendingLive = false; safeJs("onRealFailed();") }
+    Log.e("JSTV_STREAM", "Generic checker failed (ignored): $reason")
+    // DO NOT clear all flags here - per-destination checker owns its own flag
 } }
 override fun onNewBitrate(bitrate: Long) {}
 override fun onDisconnect() { runOnUiThread {
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    if (isLive) { isLive = false; pendingLive = false; safeJs("onRealFailed();") }
+    Log.e("JSTV_STREAM", "Generic checker disconnect IGNORED")
+    // DO NOT clear all flags here
 } }
 override fun onAuthError() { runOnUiThread {
-    isLive = false; pendingLive = false
-    fbConnected = false; ytConnected = false; tiktokConnected = false
-    Toast.makeText(this, "AUTH ERROR - Login again - Token expired", Toast.LENGTH_LONG).show()
-    safeJs("onRealFailed();")
+    Log.e("JSTV_STREAM", "Generic checker auth error IGNORED")
+    // DO NOT call onRealFailed() here
 } }
 override fun onAuthSuccess() {}
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
@@ -224,9 +218,7 @@ override fun onAuthSuccess() {}
         if (dests.isEmpty()) { pendingLive = false; isLive = false; safeJs("onRealFailed();"); return }
         safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
         safeJs("onJstvConnected();")
-        safeJs("onRealLive();")
-    }
-
+       
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } } else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show() }
