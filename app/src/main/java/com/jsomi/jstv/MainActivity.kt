@@ -217,8 +217,9 @@ override fun onAuthSuccess() {}
         if (wantTikTok && tiktokConnected) dests.add("TikTok")
         if (dests.isEmpty()) { pendingLive = false; isLive = false; safeJs("onRealFailed();"); return }
         safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
-        safeJs("onJstvConnected();")
-       
+                safeJs("onJstvConnected();")
+        safeJs("onRealLive();")
+    }
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } } else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show() }
@@ -863,7 +864,7 @@ inner class JsBridge {
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
         function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='CONNECTED - '+name;document.getElementById('fbJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
-        function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='CONNECTED - '+(name||'YOUR YouTube Channel');document.getElementById('ytJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||''))}
+        function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='CONNECTED - '+(name||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||'Name not saved - Login again'))}
         function saveTikTokRtmp(){var v=document.getElementById('tiktokKeyInput').value.trim();if(!v){alert('Paste TikTok RTMP first');return}safeSet('jstv_tiktok_rtmp',v);platformAdded.tiktok=true;platformTicked.tiktok=true;safeSet('jstv_tick_tiktok','1');if(window.Android)Android.saveTikTokRtmp(v);var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}refreshPlatformUI();syncTickBoxes();alert('TikTok RTMP Saved - c ready')}
         function onJstvFbRemoved(){platformAdded.fb=false;platformTicked.fb=false;safeSet('jstv_jstv_fb','0');safeSet('jstv_tick_fb','0');document.getElementById('fbJstvState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
         function onJstvYtRemoved(){platformAdded.yt=false;platformTicked.yt=false;safeSet('jstv_jstv_yt','0');safeSet('jstv_tick_yt','0');document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
