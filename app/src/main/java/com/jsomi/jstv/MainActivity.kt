@@ -715,40 +715,92 @@ private fun notifyWebViewFailed() {
     pendingLive = false
 
     runOnUiThread {
-        try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-        try { webView.evaluateJavascript("onRealEnding();", null) } catch (e: Exception) {}
+        try {
+            Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        try {
+            webView.evaluateJavascript("onRealEnding();", null)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     Thread {
         try {
-            try { multiCamera2?.stopStream() } catch (e: Exception) {}
-            try { Thread.sleep(3000) } catch (e: Exception) {}
-            try { multiCamera2?.stopPreview() } catch (e: Exception) {}
+            try {
+                multiCamera2?.stopStream()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
+            try {
+                Thread.sleep(3000)
+            } catch (e: InterruptedException) {
+                e.printStackTrace()
+            }
+
+            try {
+                multiCamera2?.stopPreview()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             isLive = false
             isEncoderPrepared = false
             isStartingPreview = false
 
             runOnUiThread {
+                // Guard against showing a dialog if the Activity is closing
+                if (isFinishing || isDestroyed) return@runOnUiThread
+
                 try {
-                    val _ended = mutableListOf<String>(); if (wantYt) _ended.add("YouTube"); if (wantFb) _ended.add("Facebook"); if (wantTikTok) _ended.add("TikTok")
+                    val endedDestinations = mutableListOf<String>()
+                    if (wantYt) endedDestinations.add("YouTube")
+                    if (wantFb) endedDestinations.add("Facebook")
+                    if (wantTikTok) endedDestinations.add("TikTok")
+
+                    val statusMessage = if (endedDestinations.isNotEmpty()) {
+                        "Live stopped. Stopped on: ${endedDestinations.joinToString(" + ")}."
+                    } else {
+                        "Live stopped. No destination was live."
+                    }
+
                     AlertDialog.Builder(this)
                         .setTitle("Live session has ended")
-                        .setMessage("Live stopped." + (if (_ended.isNotEmpty()) " Stopped on: " + _ended.joinToString(" + ") + "." else " No destination was live."))
+                        .setMessage(statusMessage)
                         .setCancelable(false)
-                        .setPositiveButton("OK") { d, _ ->
-                            d.dismiss()
-                            try { startCameraPreview() } catch (_: Exception) {}
-                            try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
-                        }.show()
-                } catch (_: Exception) {}
+                        .setPositiveButton("OK") { dialog, _ ->
+                            dialog.dismiss()
+                            try {
+                                startCameraPreview()
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                            try {
+                                webView.evaluateJavascript("onRealStopped();", null)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        }
+                        .show()
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             }
         } catch (e: Exception) {
             isLive = false
             runOnUiThread {
-                try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+                try {
+                    webView.evaluateJavascript("onRealStopped();", null)
+                } catch (ex: Exception) {
+                    ex.printStackTrace()
+                }
             }
         }
     }.start()
+}
 }
 inner class JsBridge { 
         @JavascriptInterface
