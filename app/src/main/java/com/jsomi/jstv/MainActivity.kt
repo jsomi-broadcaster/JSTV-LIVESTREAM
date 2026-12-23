@@ -138,6 +138,7 @@ private val tiktokChecker = object : ConnectChecker {
     private var ytAccessToken = ""
     private var ytChannelId = ""
     private var fbJstvUrl = ""
+    private var fbLiveVideoId = ""
     private var ytJstvUrl = ""
     private var wantFb = false
     private var wantYt = false
