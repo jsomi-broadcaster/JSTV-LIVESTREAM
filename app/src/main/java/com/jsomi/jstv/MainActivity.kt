@@ -64,7 +64,7 @@ private val ytChecker = object : ConnectChecker {
         }
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() {}
+    override fun onAuthSuccess() { runOnUiThread { ytConnected = true; onAnyRealConnected() } }
 }
 
 private val fbChecker = object : ConnectChecker {
@@ -78,7 +78,7 @@ private val fbChecker = object : ConnectChecker {
     }
     override fun onDisconnect() { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "FB AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() {}
+    override fun onAuthSuccess() { runOnUiThread { fbConnected = true; onAnyRealConnected() } }
 }
 
 private val tiktokChecker = object : ConnectChecker {
@@ -92,7 +92,7 @@ private val tiktokChecker = object : ConnectChecker {
         }
     override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() {}
+    override fun onAuthSuccess() { runOnUiThread { tiktokConnected = true; onAnyRealConnected() } }
 }
     private var isLive = false
     private var pendingLive = false
