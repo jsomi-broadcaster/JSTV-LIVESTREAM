@@ -461,7 +461,7 @@ override fun onAuthSuccess() {}
     try {
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                cam.prepareVideo(1280, 720, 30, 2000 * 1024, 0)
+                                cam.prepareVideo(854, 480, 25, 800 * 1024, 0)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
