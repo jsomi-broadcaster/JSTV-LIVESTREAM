@@ -481,12 +481,20 @@ override fun onAuthSuccess() {}
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
-    } finally {
+        } finally {
         isStartingPreview = false
     }
-}
+    try {
+        val parent = openGlView.parent as? android.view.ViewGroup
+        val ov = buildOverlayView()
+        if (ov.parent == null) {
+            parent?.addView(ov)
+        }
+        ov.bringToFront()
+    } catch (e: Exception) { }
+} // <-- this closes startCameraPreview
 
-private fun flipCamera() {
+    private fun flipCamera() {
     try {
         val cam = multiCamera2 ?: return
         if (!cam.isOnPreview && !cam.isStreaming) return
