@@ -198,7 +198,7 @@ private val tiktokChecker = object : ConnectChecker {
             overlayLogoTv?.text = streamLogo
         }
         val combinedTitle = if (streamSubtitle.isBlank()) streamTitle else "$streamTitle\n$streamSubtitle"
-        if (overlayTitleTv?.text != combinedTitle) {
+                if (overlayTitleTv?.text != combinedTitle) {
             overlayTitleTv?.text = combinedTitle
         }
         if (overlayHeadingTv?.text != streamHeading) {
@@ -316,7 +316,7 @@ override fun onAuthSuccess() {}
     val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
-         ytBroadcastIdForTransition = bId
+        ytBroadcastIdForTransition = bId
         if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
         val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
@@ -398,7 +398,7 @@ override fun onAuthSuccess() {}
                 val items = JSONObject(body).optJSONArray("items") ?: return@httpGet
                 val names = mutableListOf<String>(); val ids = mutableListOf<String>()
                 for (i in 0 until items.length()) {
-                    val o = items.getJSONObject(i)
+                                        val o = items.getJSONObject(i)
                     names.add(o.getJSONObject("snippet").optString("title"))
                     ids.add(o.optString("id"))
                 }
@@ -409,7 +409,7 @@ override fun onAuthSuccess() {}
                     val safe = names[which].replace("'", "")
                     webView.evaluateJavascript("onJstvYtAdded('$safe');", null)
                     Toast.makeText(this, "YouTube Added: ${names[which]}", Toast.LENGTH_LONG).show()
-                    createYtLiveJstv { }
+                    // FIX: do NOT create broadcast on ADD - Go Live creates fresh one
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "YouTube Channels failed: $body", Toast.LENGTH_LONG).show() }
         }
@@ -426,7 +426,7 @@ override fun onAuthSuccess() {}
                     prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply()
                     webView.evaluateJavascript("onJstvFbAdded('${names[which].replace("'", "")}');", null)
                     Toast.makeText(this, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show()
-                    createFbLiveJstv { }
+                    // FIX: do NOT create FB live on ADD - Go Live creates fresh one
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
@@ -598,7 +598,7 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     }
 
     pendingLive = true
-    safeJs("onJstvConnecting();")
+              safeJs("onJstvConnecting();")
 
     try {
         if (wantFb) {
@@ -672,6 +672,7 @@ private fun showToast(msg: String) {
     }
 }
              
+
  private var connectTimeoutRunnable: Runnable? = null
 
 private fun startRealStream() {
@@ -797,8 +798,7 @@ private fun notifyWebViewFailed() {
             fbConnected = false
             tiktokConnected = false
             ytHasVideo = false
-
-            runOnUiThread {
+                        runOnUiThread {
                 // FIX: Stop JS timer + save history NOW, not on OK press.
                 // If we wait for OK, liveSecs keeps counting while dialog is open.
                 try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
@@ -859,7 +859,6 @@ inner class JsBridge {
     super.onCreate(savedInstanceState)
     try {
 
-                askPermissionsInOrder()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
         try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (_: Throwable) {}
@@ -903,6 +902,7 @@ inner class JsBridge {
         webView.addJavascriptInterface(JsBridge(), "Android")
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
         multiCamera2 = MultiCamera2(openGlView, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
+        askPermissionsInOrder() // FIX: was called before openGlView existed
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
@@ -978,7 +978,7 @@ inner class JsBridge {
         <div class="tabs"><button onclick="openLiveTab()" id="tabLive" class="on">LIVE</button><button onclick="openStudioTab()">STUDIO</button><button onclick="openComments()">💬 COMMENTS</button></div></div>
         <div id="introFull"><div style="font-size:60px">✝️</div><h1 id="introFullTitle">JSTV LIVE</h1><p id="introFullSub">Jehovah Shalom - The Lord is Peace</p><video id="introFullVideo" style="display:none;width:90%;max-width:400px" autoplay muted playsinline></video><img id="introFullImg" style="display:none;width:90%;max-width:400px"></div>
         <div id="introPage" class="overlay2"><h2>🎬 Intro</h2><div class="card"><b>Intro Title</b><input id="introTitle" value="JSTV LIVE"><b>Intro Subtitle</b><input id="introSub" value="Jehovah Shalom - The Lord is Peace - Judges 6:24"><b>Intro Video / Image</b><input type="file" accept="image/*,video/*" onchange="loadIntroFile(this)"><label><input type="checkbox" id="introEnabled" checked style="width:auto"> Play Intro when LIVE starts</label></div><button class="btn btn-green" onclick="saveIntroAndContinue()">✅ Save Intro - Continue</button><button class="btn btn-dark" onclick="skipIntro()">Skip Intro - Go Live Direct</button></div>
-        <div id="devLoginPage" class="overlay2" style="z-index:90"><h2>Developer Only</h2><p style="color:#aaa">Enter Developer PIN</p><input id="devPin" type="password" placeholder="Developer PIN"><button class="btn btn-green" onclick="devLogin()">Enter Developer Panel</button><button class="btn btn-dark" onclick="document.getElementById('devLoginPage').style.display='none'">Cancel</button></div>
+        <div id="devLoginPage" class="overlay2" style="z-index:90"><h2>Developer Only</h2><p style="color:#aaa">Enter Developer PIN</p><input id="devPin" type="password" placeholder="Developer PIN"><button class="btn btn-dark" onclick="document.getElementById('devLoginPage').style.display='none'">Cancel</button></div>
         <div id="devPanel" class="overlay2" style="z-index:90"><h2>🛡 Developer Panel</h2><p style="color:#00ff88">You are Developer - Local only on this phone</p><div class="card"><b>📺 Your Live History (This Phone Only)</b><div id="devHistoryList"></div><button class="btn btn-dark" onclick="devRefreshHistory()">Refresh History</button></div><button class="btn btn-dark" onclick="document.getElementById('devPanel').style.display='none'">Close Developer Panel</button></div>
         <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser" onclick="devTap()">User: Not signed in - Tap 5x for Developer</p><h3>Live History (This Phone Only)</h3><div id="historyListQuick"></div><button class="btn" style="background:red;color:#fff" onclick="signOut()">Sign Out - JSTV</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
         <div id="commentsPage" class="overlay2" style="background:#000;padding:0"><div class="stickyBar" style="padding:12px"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeComments()">⬅ BACK TO LIVE</button></div><div style="padding:0 16px 16px"><h2>💬 Comments</h2><p style="color:#aaa;font-size:14px">Real comments are only in Facebook / YouTube / TikTok in Chrome. Tap below to open them.</p><button class="btn btn-blue" onclick="tapPlatform('fb')">Open Facebook - See Real Comments</button><button class="btn" style="background:red;color:#fff" onclick="tapPlatform('yt')">Open YouTube - See Real Comments</button><button class="btn" style="background:#000;color:#fff;border:1px solid #fff" onclick="tapPlatform('tiktok')">Open TikTok - See Real Comments</button></div></div>
@@ -998,7 +998,7 @@ inner class JsBridge {
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkTikTok" style="width:28px;height:28px" onchange="setTick('tiktok',this.checked)"><span style="width:36px;height:36px;background:#000;border:1px solid #fff;border-radius:12px;display:flex;align-items:center;justify-content:center">♪</span> TikTok <span id="chkTikTokState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label></div>
-        <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
+                <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
         <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - DIRECT</b><p id="ytJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="jstvLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
         <div class="card" style="border:2px solid #fff"><b>♪ 4. TIKTOK - RTMP</b><p id="tiktokJstvState" style="color:#aaa;font-size:13px">Not added - Paste TikTok RTMP from TikTok Studio</p><input id="tiktokKeyInput" placeholder="Paste TikTok RTMP URL here - rtmp://..."><div style="display:flex;gap:8px"><button class="smallBtn" style="background:#fff;color:#000;flex:1" onclick="pasteInto('tiktok')">PASTE</button><button class="smallBtn" style="background:#00ff88;color:#000;flex:1" onclick="saveTikTokRtmp()">SAVE TIKTOK RTMP - c</button></div></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
