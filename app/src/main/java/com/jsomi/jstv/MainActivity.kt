@@ -54,14 +54,14 @@ private val ytChecker = object : ConnectChecker {
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
                 override fun onNewBitrate(bitrate: Long) {
-            safeUi {
-                if (bitrate > 0 && !ytHasVideo) {
-                    ytHasVideo = true
-                    Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
-                    transitionYtToLive()
-                }
-            }
+    safeUi {
+        if (bitrate > 0 && !ytHasVideo) {
+            ytHasVideo = true
+            Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+            openGlView.postDelayed({ transitionYtToLive() }, 5000)
         }
+    }
+}
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() { runOnUiThread { ytConnected = true; onAnyRealConnected() } }
