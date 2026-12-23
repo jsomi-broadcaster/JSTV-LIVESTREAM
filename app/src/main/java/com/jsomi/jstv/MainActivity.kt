@@ -53,11 +53,15 @@ private val ytChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onNewBitrate(bitrate: Long) {
-        safeUi {
-            if (bitrate > 0) Toast.makeText(this@MainActivity, "FB VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+                override fun onNewBitrate(bitrate: Long) {
+            safeUi {
+                if (bitrate > 0 && !ytHasVideo) {
+                    ytHasVideo = true
+                    Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+                    transitionYtToLive()
+                }
+            }
         }
-    }
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
@@ -311,6 +315,7 @@ override fun onAuthSuccess() {}
     val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
+         ytBroadcastIdForTransition = bId
         if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
         val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
@@ -327,6 +332,26 @@ override fun onAuthSuccess() {}
         }
     }
 }
+       private var ytBroadcastIdForTransition = ""
+    private fun transitionYtToLive() {
+        val bId = ytBroadcastIdForTransition
+        if (bId.isEmpty()) return
+        Thread {
+            try {
+                val url = java.net.URL("https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?broadcastStatus=live&id=$bId&part=id,status")
+                val c = url.openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"
+                c.setRequestProperty("Authorization", "Bearer $ytAccessToken")
+                c.setRequestProperty("Content-Type", "application/json")
+                c.doOutput = true
+                c.outputStream.write("{}".toByteArray())
+                val body = try { c.inputStream.bufferedReader().readText() } catch (e: Exception) { c.errorStream?.bufferedReader()?.readText() ?: "" }
+                runOnUiThread { Toast.makeText(this, "YT TRANSITION: $body", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "YT TRANSITION FAILED: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { val cam = multiCamera2 ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
