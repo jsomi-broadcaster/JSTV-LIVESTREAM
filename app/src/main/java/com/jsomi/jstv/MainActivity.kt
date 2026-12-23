@@ -32,7 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.pedro.common.ConnectChecker
-import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.rtmp.RtmpCamera2
@@ -47,7 +47,7 @@ import java.net.URLEncoder
 class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var webView: WebView
     private lateinit var openGlView: OpenGlView
-    private var multiCamera2: MultiCamera2? = null
+    private var multiStream: MultiStream? = null
    
 private val ytChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
@@ -225,7 +225,7 @@ private val tiktokChecker = object : ConnectChecker {
     }
 }
     
-// GENERIC CHECKER - UNUSED - MultiCamera2 uses ytChecker / fbChecker / tiktokChecker
+// GENERIC CHECKER - UNUSED - MultiStream uses ytChecker / fbChecker / tiktokChecker
 // This one must NEVER mark any platform connected, or it lies about all 3
 override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Generic checker started (ignored): $url") }
 override fun onConnectionSuccess() { runOnUiThread {
@@ -354,9 +354,9 @@ override fun onAuthSuccess() {}
         }.start()
     }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
-    private fun tryPauseResume(pause: Boolean) { val cam = multiCamera2 ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
+    private fun tryPauseResume(pause: Boolean) { val cam = multiStream ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiCamera2 ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
+    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiStream ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
                 private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
@@ -455,20 +455,20 @@ override fun onAuthSuccess() {}
     }
 
     private fun startCameraPreview() {
-    val cam = multiCamera2 ?: return
+    val cam = multitream ?: return
     if (isStartingPreview) return
     isStartingPreview = true
     try {
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                                cam.prepareVideo(854, 480, 25, 800 * 1024, 0)
+                                cam.prepareVideo(1280, 720, 30, 2500 * 1000, 0)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
                 false
             }
             val audioPrepared = try {
-                cam.prepareAudio(128 * 1024, 44100, true, false, false)
+                cam.prepareAudio(128 * 1000, 44100, true, false, false)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
@@ -496,7 +496,7 @@ override fun onAuthSuccess() {}
 
     private fun flipCamera() {
     try {
-        val cam = multiCamera2 ?: return
+        val cam = multiStream ?: return
         if (!cam.isOnPreview && !cam.isStreaming) return
         cam.switchCamera()
         currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
@@ -699,7 +699,7 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            val cam = multiCamera2
+            val cam = multiStream
             if (cam == null) {
                 pendingLive = false
                 Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
@@ -724,10 +724,10 @@ private fun startRealStream() {
 
             // 5. Start the active streams
             pendingLive = true
-                       Toast.makeText(this, "START fb=$wantFb yt=$wantYt tt=$wantTikTok fbLen=${fbJstvUrl.length} ytLen=${ytJstvUrl.length} preview=${cam.isOnPreview} prepared=$isEncoderPrepared", Toast.LENGTH_LONG).show()
-            if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
-            if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
-            if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+                       // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
+if (wantYt) cam.startStream(MultiType.RTMP, ytJstvUrl)
+if (wantFb) cam.startStream(MultiType.RTMP, fbJstvUrl)
+if (wantTikTok) cam.startStream(MultiType.RTMP, tiktokJstvUrl)
 
             Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
 
@@ -776,9 +776,9 @@ private fun notifyWebViewFailed() {
 
     Thread {
         try {
-            try { multiCamera2?.stopStream() } catch (_: Exception) {}
+            try { multiStream?.stopStream() } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
-            try { multiCamera2?.stopPreview() } catch (_: Exception) {}
+            try { multiStream?.stopPreview() } catch (_: Exception) {}
 
             isLive = false
             isEncoderPrepared = false
@@ -901,7 +901,7 @@ inner class JsBridge {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
-        multiCamera2 = MultiCamera2(openGlView, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
+        multiStream = MultiStream(openGlView, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
         askPermissionsInOrder() // FIX: was called before openGlView existed
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
@@ -1128,13 +1128,13 @@ setInterval(addLogoutButtons, 2000);
         Log.e("JSTV_STREAM", "onCreate failed", e)
     }
     }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview() } catch (e: Exception) {} }
     override fun onDestroy() {
     super.onDestroy()
-    try { multiCamera2?.stopStream() } catch (e: Exception) {}
-    try { if (multiCamera2?.isOnPreview == true) multiCamera2?.stopPreview() } catch (e: Exception) {}
+    try { multiStream?.stopStream() } catch (e: Exception) {}
+    try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview() } catch (e: Exception) {}
 }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {}; return }; if (webView.canGoBack()) webView.goBack() else super.onBackPressed() }
 }
