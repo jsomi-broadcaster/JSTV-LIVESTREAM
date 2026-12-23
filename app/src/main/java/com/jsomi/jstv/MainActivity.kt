@@ -54,18 +54,17 @@ private val ytChecker = object : ConnectChecker {
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
                 override fun onNewBitrate(bitrate: Long) {
-    safeUi {
-        if (bitrate > 0 && !ytHasVideo) {
-            ytHasVideo = true
-            Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
-            // Wait 5s for YouTube ingest to become active, then try once
-            openGlView.postDelayed({ transitionYtToLive() }, 5000)
+            safeUi {
+                if (bitrate > 0 && !ytHasVideo) {
+                    ytHasVideo = true
+                    Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+                    transitionYtToLive()
+                }
+            }
         }
-    }
-}
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() { runOnUiThread { ytConnected = true; onAnyRealConnected() } }
+    override fun onAuthSuccess() {}
 }
 
 private val fbChecker = object : ConnectChecker {
@@ -79,7 +78,7 @@ private val fbChecker = object : ConnectChecker {
     }
     override fun onDisconnect() { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "FB AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() { runOnUiThread { fbConnected = true; onAnyRealConnected() } }
+    override fun onAuthSuccess() {}
 }
 
 private val tiktokChecker = object : ConnectChecker {
@@ -93,7 +92,7 @@ private val tiktokChecker = object : ConnectChecker {
         }
     override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() { runOnUiThread { tiktokConnected = true; onAnyRealConnected() } }
+    override fun onAuthSuccess() {}
 }
     private var isLive = false
     private var pendingLive = false
@@ -193,9 +192,7 @@ private val tiktokChecker = object : ConnectChecker {
     try {
         if (overlayView == null) buildOverlayView()
         val view = overlayView ?: return
-        overlayView?.invalidate()
-        overlayView?.requestLayout()
-        
+
         // 1. Update text only if it changed (prevents marquee/scroll resets)
         if (overlayLogoTv?.text != streamLogo) {
             overlayLogoTv?.text = streamLogo
@@ -336,12 +333,7 @@ override fun onAuthSuccess() {}
         }
     }
 }
-      private fun transitionYtToLive() {
-    val bId = ytBroadcastIdForTransition
-    if (bId.isEmpty() || !ytHasVideo) return
-    if (ytTransitionTried) return
-    ytTransitionTried = true
-    private var ytBroadcastIdForTransition = ""
+       private var ytBroadcastIdForTransition = ""
     private fun transitionYtToLive() {
         val bId = ytBroadcastIdForTransition
         if (bId.isEmpty()) return
@@ -483,13 +475,6 @@ override fun onAuthSuccess() {}
                 false
             }
             isEncoderPrepared = videoPrepared && audioPrepared
-       try {
-    val ov = buildOverlayView()
-    val filter = com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender()
-    filter.setView(ov)
-    cam.setFilter(filter)
-} catch (e: Exception) {
-    Log.e("CameraPreview", "Overlay filter failed: ${e.message}")
         }
         if (!cam.isOnPreview && !cam.isStreaming) {
             cam.startPreview()
@@ -866,7 +851,16 @@ inner class JsBridge {
     super.onCreate(savedInstanceState)
     try {
 
-askPermissionsInOrder()
+        // Ask for camera + mic automatically
+        val permissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { _ -> }
+        permissionLauncher.launch(
+            arrayOf(
+                android.Manifest.permission.CAMERA,
+                android.Manifest.permission.RECORD_AUDIO
+            )
+        )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WebView.setWebContentsDebuggingEnabled(true)
         try { val lp = window.attributes; lp.screenBrightness = 0.6f; window.attributes = lp } catch (_: Throwable) {}
