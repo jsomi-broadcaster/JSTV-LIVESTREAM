@@ -708,23 +708,50 @@ private fun notifyWebViewFailed() {
     if (!isLive && !pendingLive) return
     pendingLive = false
 
+    // Cancel both timeouts - startRealStream uses connectTimeoutRunnable,
+    // onAnyRealConnected uses jstvTimeoutRunnable
+    try { connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) } } catch (_: Throwable) {}
+    try { jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) } } catch (_: Throwable) {}
+    connectTimeoutRunnable = null
+    jstvTimeoutRunnable = null
+
     runOnUiThread {
-        try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (e: Exception) {}
-        try { webView.evaluateJavascript("onRealEnding();", null) } catch (e: Exception) {}
+        try { Toast.makeText(this, "Live ending... please wait", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
+        try { webView.evaluateJavascript("onRealEnding();", null) } catch (_: Exception) {}
     }
 
     Thread {
         try {
-            try { multiCamera2?.stopStream() } catch (e: Exception) {}
-            try { Thread.sleep(3000) } catch (e: Exception) {}
-            try { multiCamera2?.stopPreview() } catch (e: Exception) {}
+            try { multiCamera2?.stopStream() } catch (_: Exception) {}
+            try { Thread.sleep(3000) } catch (_: Exception) {}
+            try { multiCamera2?.stopPreview() } catch (_: Exception) {}
+
             isLive = false
             isEncoderPrepared = false
             isStartingPreview = false
 
+            // Build ended list FIRST, then clear flags
+            val _ended = mutableListOf<String>()
+            if (wantYt) _ended.add("YouTube")
+            if (wantFb) _ended.add("Facebook")
+            if (wantTikTok) _ended.add("TikTok")
+
+            // Clear all stream flags so next Stop does not show old destinations
+            wantYt = false
+            wantFb = false
+            wantTikTok = false
+            ytConnected = false
+            fbConnected = false
+            tiktokConnected = false
+            ytHasVideo = false
+
             runOnUiThread {
+                // FIX: Stop JS timer + save history NOW, not on OK press.
+                // If we wait for OK, liveSecs keeps counting while dialog is open.
+                try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+
                 try {
-                    val _ended = mutableListOf<String>(); if (wantYt) _ended.add("YouTube"); if (wantFb) _ended.add("Facebook"); if (wantTikTok) _ended.add("TikTok")
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     AlertDialog.Builder(this)
                         .setTitle("Live session has ended")
                         .setMessage("Live stopped." + (if (_ended.isNotEmpty()) " Stopped on: " + _ended.joinToString(" + ") + "." else " No destination was live."))
@@ -732,12 +759,13 @@ private fun notifyWebViewFailed() {
                         .setPositiveButton("OK") { d, _ ->
                             d.dismiss()
                             try { startCameraPreview() } catch (_: Exception) {}
-                            try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
+                            // Do NOT call onRealStopped() here again - already called above
                         }.show()
                 } catch (_: Exception) {}
             }
         } catch (e: Exception) {
             isLive = false
+            pendingLive = false
             runOnUiThread {
                 try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
             }
