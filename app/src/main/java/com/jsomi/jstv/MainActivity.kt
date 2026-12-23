@@ -455,7 +455,7 @@ override fun onAuthSuccess() {}
     }
 
     private fun startCameraPreview() {
-    val cam = multitream ?: return
+    val cam = multiStream ?: return
     if (isStartingPreview) return
     isStartingPreview = true
     try {
