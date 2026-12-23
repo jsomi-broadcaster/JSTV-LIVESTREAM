@@ -85,11 +85,11 @@ private val tiktokChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "TikTok CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Toast.makeText(this@MainActivity, "TikTok REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected && !fbConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-        override fun onNewBitrate(bitrate: Long) {
-        safeUi {
-            if (bitrate > 0) Toast.makeText(this@MainActivity, "FB VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+                override fun onNewBitrate(bitrate: Long) {
+            safeUi {
+                if (bitrate > 0) Toast.makeText(this@MainActivity, "TIKTOK VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
+            }
         }
-    }
     override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() {}
@@ -430,17 +430,22 @@ override fun onAuthSuccess() {}
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
     }
-        private fun createFbLiveJstv(onReady: () -> Unit) {
+                private fun createFbLiveJstv(onReady: () -> Unit) {
+        fbJstvUrl = ""
+        fbLiveVideoId = ""
         val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
         httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
             val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
             val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
+            val liveId = j.optString("id")
             Log.e("JSTV_STREAM", "FB live_videos: $body")
             if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; onReady(); return@httpPost }
-            fbJstvUrl = url; onReady()
+            fbJstvUrl = url
+            fbLiveVideoId = liveId
+            runOnUiThread { Toast.makeText(this, "FB NEW LIVE ID: $liveId", Toast.LENGTH_LONG).show() }
+            onReady()
         }
     }
-
     
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
