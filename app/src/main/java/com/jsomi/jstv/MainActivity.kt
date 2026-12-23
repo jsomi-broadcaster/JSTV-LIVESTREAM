@@ -684,6 +684,7 @@ private fun startRealStream() {
 
             // 5. Start the active streams
             pendingLive = true
+                       Toast.makeText(this, "START fb=$wantFb yt=$wantYt tt=$wantTikTok fbLen=${fbJstvUrl.length} ytLen=${ytJstvUrl.length} preview=${cam.isOnPreview} prepared=$isEncoderPrepared", Toast.LENGTH_LONG).show()
             if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
             if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
             if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
