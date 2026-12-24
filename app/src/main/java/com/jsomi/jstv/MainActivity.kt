@@ -466,7 +466,7 @@ override fun onAuthSuccess() {}
                 false
             }
             val audioPrepared = try {
-                cam.prepareAudio(128 * 1000, 44100, true, false, false)
+                cam.prepareAudio(128 * 1000, 44100, 2, 0, 0)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
@@ -475,7 +475,7 @@ override fun onAuthSuccess() {}
             isEncoderPrepared = videoPrepared && audioPrepared
         }
         if (!cam.isOnPreview && !cam.isStreaming) {
-            cam.startPreview()
+            cam.startPreview(openGlView)
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
@@ -496,7 +496,7 @@ override fun onAuthSuccess() {}
     try {
         val cam = multiStream ?: return
         if (!cam.isOnPreview && !cam.isStreaming) return
-        cam.switchCamera()
+        cam.setCameraFacing(currentFacing)
         currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
     } catch (_: Throwable) {}
 }
@@ -722,11 +722,11 @@ private fun startRealStream() {
 
             // 5. Start the active streams
             pendingLive = true
-                       // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
-if (wantYt) cam.startStream(MultiType.RTMP, ytJstvUrl)
-if (wantFb) cam.startStream(MultiType.RTMP, fbJstvUrl)
-if (wantTikTok) cam.startStream(MultiType.RTMP, tiktokJstvUrl)
-
+                      
+            // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
+if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
+if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
+if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
             Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
 
             // 6. Cancel any old timeout before scheduling a new 15s check
@@ -899,7 +899,7 @@ inner class JsBridge {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
-        multiStream = MultiStream(openGlView, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
+        multiStream = MultiStream(this, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
         askPermissionsInOrder() // FIX: was called before openGlView existed
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
