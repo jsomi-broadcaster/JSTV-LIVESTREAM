@@ -466,7 +466,7 @@ override fun onAuthSuccess() {}
                 false
             }
             val audioPrepared = try {
-                cam.prepareAudio(128 * 1000, 44100, true, false, false)
+                cam.prepareAudio(128 * 1000, true, 44100, false, false)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
