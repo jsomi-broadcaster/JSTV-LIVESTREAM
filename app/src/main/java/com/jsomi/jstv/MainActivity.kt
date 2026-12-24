@@ -265,15 +265,27 @@ override fun onAuthSuccess() {}
                 safeJs("onJstvConnected();")
         safeJs("onRealLive();")
     }
-    private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
+        private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } } else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show() }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { openGlView.post { startCameraPreview() } }
     private fun askPermissionsInOrder() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        else if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else openGlView.post { startCameraPreview() }
+        val needCamera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        val needMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        val needNotif = android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (!needCamera && !needMic && !needNotif) { openGlView.post { startCameraPreview() }; return }
+        AlertDialog.Builder(this)
+            .setTitle("Please grant the following permission to use JSTV app.")
+            .setMessage("1. Camera (Required)\n\nPermission required for live streaming, video recording, and photo shoots.\n\n2. Microphone (Required)\n\nPermission required for voice recording during live streaming and video shoots.\n\n3. Files and media (Required)\n\nPermission required for the necessity of saving live streaming videos on the device or to load video from the device.\n\n4. Notifications\n\nPermission required for the indication of information related to Live Streaming.")
+            .setCancelable(false)
+            .setPositiveButton("OK") { d, _ ->
+                d.dismiss()
+                if (needCamera) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                else if (needMic) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                else if (needNotif) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else openGlView.post { startCameraPreview() }
+            }
+            .show()
     }
     private fun saveLastLogin() { prefs().edit().putString("last_jstv_uid", jstvUserId).putString("last_jstv_email", jstvUserEmail).putString("last_jstv_name", jstvUserName).apply() }
     private fun isValidEmail(e: String): Boolean = e.contains("@") && e.contains(".") && e.length > 5
