@@ -352,9 +352,9 @@ override fun onAuthSuccess() {}
         }.start()
     }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
-    private fun tryPauseResume(pause: Boolean) { val cam = multiStream ?: return; try { if (pause) { cam.disableAudio() } else { cam.enableAudio() } } catch (e: Exception) { Log.e("JSTV_STREAM", "pause/resume failed: ${e.message}") } }
+    private fun tryPauseResume(pause: Boolean) { Log.e("JSTV_STREAM", "mute not in MultiStream yet: $pause") }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun doFlipCamera() { try { if (isLive) { Toast.makeText(this, "Stop LIVE before FLIP", Toast.LENGTH_SHORT).show(); return }; currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK; val cam = multiStream ?: return; try { if (cam.isOnPreview) cam.stopPreview() } catch (e: Exception) {}; try { cam.switchCamera() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) } catch (e: Exception) {} }
+    private fun doFlipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
                 private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
@@ -466,7 +466,7 @@ override fun onAuthSuccess() {}
                 false
             }
             val audioPrepared = try {
-                cam.prepareAudio(128 * 1000, 44100, 2, 0, 0)
+                cam.prepareAudio(128 * 1000, 44100, true, false, false)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
@@ -491,15 +491,8 @@ override fun onAuthSuccess() {}
         ov.bringToFront()
     } catch (e: Exception) { }
 } // <-- this closes startCameraPreview
-
-    private fun flipCamera() {
-    try {
-        val cam = multiStream ?: return
-        if (!cam.isOnPreview && !cam.isStreaming) return
-        cam.setCameraFacing(currentFacing)
-        currentFacing = if (currentFacing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-    } catch (_: Throwable) {}
-}
+private fun flipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
+    
 private fun showCountdownThenStart(onDone: () -> Unit) {
     val dialogView = TextView(this).apply {
         text = "3"
