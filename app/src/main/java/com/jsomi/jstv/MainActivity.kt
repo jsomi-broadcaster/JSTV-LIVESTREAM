@@ -776,6 +776,8 @@ private fun notifyWebViewFailed() {
             isLive = false
             isEncoderPrepared = false
             isStartingPreview = false
+          
+         val _ended = mutableListOf<String>()
             if (wantYt && ytConnected) _ended.add("YouTube")
             if (wantFb && fbConnected) _ended.add("Facebook")
             if (wantTikTok && tiktokConnected) _ended.add("TikTok")
