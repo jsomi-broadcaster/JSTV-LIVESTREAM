@@ -776,12 +776,9 @@ private fun notifyWebViewFailed() {
             isLive = false
             isEncoderPrepared = false
             isStartingPreview = false
-
-            // Build ended list FIRST, then clear flags
-            val _ended = mutableListOf<String>()
-            if (wantYt) _ended.add("YouTube")
-            if (wantFb) _ended.add("Facebook")
-            if (wantTikTok) _ended.add("TikTok")
+            if (wantYt && ytConnected) _ended.add("YouTube")
+            if (wantFb && fbConnected) _ended.add("Facebook")
+            if (wantTikTok && tiktokConnected) _ended.add("TikTok")
 
             // Clear all stream flags so next Stop does not show old destinations
             wantYt = false
@@ -1072,11 +1069,11 @@ inner class JsBridge {
         function refreshPlatformUI(){try{syncTickBoxes()}catch(e){}}
         function openOneStudio(){restoreKeys();document.getElementById('studioPicker').style.display='block';refreshPlatformUI()}
         function closeOneStudio(){document.getElementById('studioPicker').style.display='none'}
-        function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';platformTicked.tiktok=safeGet('jstv_tick_tiktok')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='CONNECTED - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#00ff88'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='CONNECTED - '+(safeGet('jstv_jstv_yt_name')||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#00ff88'}if(safeGet('jstv_tiktok_rtmp')){platformAdded.tiktok=true;var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP Ready';ttEl.style.color='#00ff88'}var ttIn=document.getElementById('tiktokKeyInput');if(ttIn)ttIn.value=safeGet('jstv_tiktok_rtmp')}}catch(e){}}
+        
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
-        function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='CONNECTED - '+name;document.getElementById('fbJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
-        function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='CONNECTED - '+(name||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#00ff88';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||'Name not saved - Login again'))}
+        function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='ADDED - login saved, not streaming - '+name;document.getElementById('fbJstvState').style.color='#FFD700';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
+        function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='ADDED - login saved, not streaming - '+(name||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#FFD700';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||'Name not saved - Login again'))}
         function saveTikTokRtmp(){var v=document.getElementById('tiktokKeyInput').value.trim();if(!v){alert('Paste TikTok RTMP first');return}if(!(v.indexOf('rtmp://')===0||v.indexOf('rtmps://')===0)){alert('Not a valid RTMP - Must start with rtmp:// or rtmps://');return}safeSet('jstv_tiktok_rtmp',v);platformAdded.tiktok=true;platformTicked.tiktok=true;safeSet('jstv_tick_tiktok','1');if(window.Android)Android.saveTikTokRtmp(v);var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='PASTED - TikTok RTMP saved, not tested yet';ttEl.style.color='#FFD700'}refreshPlatformUI();syncTickBoxes();alert('TikTok RTMP pasted - Not tested yet, will test when you go LIVE')}
         function onJstvFbRemoved(){platformAdded.fb=false;platformTicked.fb=false;safeSet('jstv_jstv_fb','0');safeSet('jstv_tick_fb','0');document.getElementById('fbJstvState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
         function onJstvYtRemoved(){platformAdded.yt=false;platformTicked.yt=false;safeSet('jstv_jstv_yt','0');safeSet('jstv_tick_yt','0');document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
