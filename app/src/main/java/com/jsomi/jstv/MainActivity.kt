@@ -1102,7 +1102,25 @@ inner class JsBridge {
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';saveLiveHistory(liveDests,Math.floor(liveSecs/60));alert('Live ended - Confirmed by Android. '+(liveDests.length?'Check '+liveDests.join(' + ')+'.':'No platform was live.'))}
         function mainAction(){if(isLive){endLive();return}restoreKeys();if(!platformAdded.fb&&!platformAdded.yt&&!platformAdded.tiktok){if(confirm('Add platform first?\n\nNo platform added yet. Tap OK to add Facebook, YouTube or TikTok.'))openOneStudio();return}openIntroPage()}
-        function askIntroOrLive(name){var old=document.getElementById('askNext');if(old)old.remove();var d=document.createElement('div');d.id='askNext';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center';d.innerHTML='<div style="background:#1c1c1c;border:2px solid #FFD700;border-radius:18px;padding:22px;width:86%;max-width:380px;text-align:center"><h3>'+name+' added successfully</h3><p style="color:#ccc">What next?</p><button class="btn btn-green" onclick="document.getElementById(\'askNext\').remove();document.getElementById(\'studioPicker\').style.display=\'none\';openIntroPage()">🎬 ADD INTRO VIDEO</button><button class="btn btn-blue" onclick="document.getElementById(\'askNext\').remove();openOneStudio()">➕ ADD ANOTHER PLATFORM</button><button class="btn" style="background:red;color:#fff" onclick="document.getElementById(\'askNext\').remove();startFromOneStudio()">🔴 GO LIVE</button></div>';document.body.appendChild(d)}
+                function askIntroOrLive(name){
+          var old=document.getElementById('askNext'); if(old)old.remove();
+          var d=document.createElement('div'); d.id='askNext';
+          d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center';
+          var box=document.createElement('div');
+          box.style.cssText='background:#1c1c1c;border:2px solid #FFD700;border-radius:18px;padding:22px;width:86%;max-width:380px;text-align:center';
+          var h=document.createElement('h3'); h.innerText=name+' added successfully'; box.appendChild(h);
+          var p=document.createElement('p'); p.innerText='What next?'; box.appendChild(p);
+          var b1=document.createElement('button'); b1.className='btn btn-green'; b1.innerText='ADD INTRO VIDEO';
+          b1.onclick=function(){d.remove();document.getElementById('studioPicker').style.display='none';openIntroPage()};
+          box.appendChild(b1);
+          var b2=document.createElement('button'); b2.className='btn btn-blue'; b2.innerText='ADD ANOTHER PLATFORM';
+          b2.onclick=function(){d.remove();openOneStudio()};
+          box.appendChild(b2);
+          var b3=document.createElement('button'); b3.className='btn'; b3.style.cssText='background:red;color:#fff'; b3.innerText='GO LIVE';
+          b3.onclick=function(){d.remove();startFromOneStudio()};
+          box.appendChild(b3);
+          d.appendChild(box); document.body.appendChild(d);
+        }
         function endLive(){if(!isLive)return;if(!confirm('End live?'))return;document.getElementById('mainBtn').innerText='ENDING...';if(window.Android)Android.stopLive();else onRealStopped()}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
         function renderHistory(){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}let el=document.getElementById('historyListQuick');if(!el)return;if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet on this phone.</p>';return}el.innerHTML=h.map(x=>'<div class="card"><b>'+escHtml(x.date)+'</b><br>'+escHtml(x.dests)+'<br>'+x.mins+' min (This phone only)</div>').join('')}
