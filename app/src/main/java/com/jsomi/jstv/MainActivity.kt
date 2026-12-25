@@ -36,8 +36,8 @@ import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.view.OpenGlView
-    
-
+import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.TranslateTo
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
