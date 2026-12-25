@@ -36,6 +36,8 @@ import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.view.OpenGlView
+import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
+import com.pedro.encoder.input.gl.render.filters.object.TranslateTo
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
@@ -127,6 +129,7 @@ private val tiktokChecker = object : ConnectChecker {
     private var overlayTitleTv: TextView? = null
     private var overlayHeadingTv: TextView? = null
     private var overlayScrollTv: TextView? = null
+    private var overlayFilter: AndroidViewFilterRender? = null
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
@@ -185,7 +188,8 @@ private val tiktokChecker = object : ConnectChecker {
         val title = TextView(this); title.text = streamTitle + "\n" + streamSubtitle; title.textSize = 20f; title.setTypeface(null, Typeface.BOLD); title.setTextColor(Color.WHITE); title.setBackgroundColor(Color.argb(150, 0, 0, 0)); title.setPadding(20, 10, 20, 10)
         val head = TextView(this); head.text = streamHeading; head.textSize = 22f; head.setTypeface(null, Typeface.BOLD); head.setTextColor(Color.WHITE); head.setBackgroundColor(Color.argb(150, 0, 0, 0)); head.gravity = Gravity.CENTER; head.setPadding(20, 10, 20, 10)
         val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
-        overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
+         overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
+        logo.visibility = View.GONE; title.visibility = View.GONE; head.visibility = View.GONE; scroll.visibility = View.GONE
         layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 1280, 720); overlayView = layout; return layout
     }
     private fun refreshOverlayView() {
@@ -512,14 +516,20 @@ override fun onAuthSuccess() {}
         } finally {
         isStartingPreview = false
     }
-    try {
-        val parent = openGlView.parent as? android.view.ViewGroup
-        val ov = buildOverlayView()
-        if (ov.parent == null) {
-            parent?.addView(ov)
+        try {
+        refreshOverlayView()
+        if (overlayFilter == null) {
+            overlayFilter = AndroidViewFilterRender().apply {
+                setView(buildOverlayView())
+                setScale(100f, 100f)
+                setPosition(TranslateTo.CENTER)
+            }
+            multiStream?.glInterface?.setFilter(overlayFilter)
+            Toast.makeText(this, "OVERLAY FILTER ATTACHED", Toast.LENGTH_SHORT).show()
         }
-        ov.bringToFront()
-    } catch (e: Exception) { }
+    } catch (e: Exception) {
+        Toast.makeText(this, "OVERLAY FILTER FAILED: ${e.message}", Toast.LENGTH_LONG).show()
+    }
 } // <-- this closes startCameraPreview
 private fun flipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
     
