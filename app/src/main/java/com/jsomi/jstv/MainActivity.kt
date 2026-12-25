@@ -36,8 +36,7 @@ import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.view.OpenGlView
-import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
-import com.pedro.encoder.input.gl.render.filters.`object`.TranslateTo
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
@@ -129,7 +128,7 @@ private val tiktokChecker = object : ConnectChecker {
     private var overlayTitleTv: TextView? = null
     private var overlayHeadingTv: TextView? = null
     private var overlayScrollTv: TextView? = null
-    private var overlayFilter: AndroidViewFilterRender? = null
+    private var overlayFilter: ImageObjectFilterRender? = null
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
@@ -224,6 +223,7 @@ private val tiktokChecker = object : ConnectChecker {
         view.measure(widthSpec, heightSpec)
         view.layout(0, 0, 1280, 720)
         view.invalidate()
+        try { val bmp = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
     } catch (e: Exception) {
         android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
     }
@@ -336,7 +336,7 @@ override fun onAuthSuccess() {}
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
         ytBroadcastIdForTransition = bId
         if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-        val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "variable").put("frameRate", "variable")
+                val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "variable").put("frameRate", "variable"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
             val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
             if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
@@ -519,9 +519,8 @@ override fun onAuthSuccess() {}
                 if (overlayFilter == null) {
             overlayFilter = ImageObjectFilterRender().apply {
                 setScale(100f, 100f)
-                setPosition(TranslateTo.CENTER)
             }
-            multiStream?.setFilter(overlayFilter!!)
+                        try { val ms = multiStream!!; val m = ms.javaClass.methods.firstOrNull { (it.name == "setFilter" || it.name == "addFilter") && it.parameterCount == 1 }; if (m != null) m.invoke(ms, overlayFilter) else { val f = ms.javaClass.superclass?.getDeclaredField("glInterface"); f?.isAccessible = true; val gl = f?.get(ms); val gm = gl?.javaClass?.methods?.firstOrNull { (it.name == "setFilter" || it.name == "addFilter") && it.parameterCount == 1 }; gm?.invoke(gl, overlayFilter); if (gm == null) Toast.makeText(this, "NO FILTER METHOD: " + ms.javaClass.methods.joinToString { it.name }, Toast.LENGTH_LONG).show() } } catch (e: Exception) { Toast.makeText(this, "FILTER ATTACH FAILED: ${e.message}", Toast.LENGTH_LONG).show() }
             refreshOverlayView()
             Toast.makeText(this, "OVERLAY FILTER ATTACHED", Toast.LENGTH_SHORT).show()
         }
