@@ -36,8 +36,8 @@ import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.view.OpenGlView
-import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
-import com.pedro.encoder.input.gl.render.filters.object.TranslateTo
+    
+
 import org.json.JSONObject
 import android.app.AlertDialog
 import java.net.HttpURLConnection
@@ -331,7 +331,7 @@ override fun onAuthSuccess() {}
     ytJstvUrl = ""
     ytBroadcastIdForTransition = ""
     val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true)
+    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
         ytBroadcastIdForTransition = bId
@@ -516,20 +516,15 @@ override fun onAuthSuccess() {}
         } finally {
         isStartingPreview = false
     }
-        try {
-        refreshOverlayView()
-        if (overlayFilter == null) {
-            overlayFilter = AndroidViewFilterRender().apply {
-                setView(buildOverlayView())
+                if (overlayFilter == null) {
+            overlayFilter = ImageObjectFilterRender().apply {
                 setScale(100f, 100f)
                 setPosition(TranslateTo.CENTER)
             }
-            multiStream?.glInterface?.setFilter(overlayFilter)
+            multiStream?.setFilter(overlayFilter!!)
+            refreshOverlayView()
             Toast.makeText(this, "OVERLAY FILTER ATTACHED", Toast.LENGTH_SHORT).show()
         }
-    } catch (e: Exception) {
-        Toast.makeText(this, "OVERLAY FILTER FAILED: ${e.message}", Toast.LENGTH_LONG).show()
-    }
 } // <-- this closes startCameraPreview
 private fun flipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
     
