@@ -324,13 +324,15 @@ override fun onAuthSuccess() {}
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
     private fun createYtLiveJstv(onReady: () -> Unit) {
+    ytJstvUrl = ""
+    ytBroadcastIdForTransition = ""
     val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true))
+    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true)
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
         ytBroadcastIdForTransition = bId
         if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-        val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "720p").put("frameRate", "30fps"))
+        val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "variable").put("frameRate", "variable")
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
             val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
             if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
@@ -338,15 +340,29 @@ override fun onAuthSuccess() {}
             if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
             ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
             httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { body3 ->
-    Log.e("JSTV_STREAM", "YT bind reply: $body3")
-    Toast.makeText(this, "YT bind: $body3", Toast.LENGTH_LONG).show()
+        Log.e("JSTV_STREAM", "YT bind reply: $body3")
+    if (body3.contains("\"error\"")) { Toast.makeText(this, "YT BIND FAILED: $body3", Toast.LENGTH_LONG).show(); ytJstvUrl = "" } else Toast.makeText(this, "YT READY - LIVE_NOW", Toast.LENGTH_LONG).show()
     onReady()
 }
         }
     }
 }
        private var ytBroadcastIdForTransition = ""
-    private fun transitionYtToLive() {
+     private fun endYtAndFbLive() {
+        val bId = ytBroadcastIdForTransition
+        if (bId.isNotEmpty()) Thread { try {
+            val c = java.net.URL("https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?broadcastStatus=complete&id=$bId&part=id,status").openConnection() as java.net.HttpURLConnection
+            c.requestMethod = "POST"; c.setRequestProperty("Authorization", "Bearer $ytAccessToken"); c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
+            c.outputStream.write("{}".toByteArray())
+            val body = try { c.inputStream.bufferedReader().readText() } catch (e: Exception) { c.errorStream?.bufferedReader()?.readText() ?: "" }
+            runOnUiThread { Toast.makeText(this, "YT SAVED: $body", Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "YT SAVE FAILED: ${e.message}", Toast.LENGTH_LONG).show() } } }.start()
+        val fId = fbLiveVideoId
+        if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_live_video=true&access_token=$fbPageToken", "", true) { body ->
+            Toast.makeText(this, "FB SAVED: $body", Toast.LENGTH_LONG).show()
+        }
+    }
+                                                                                                                                                                                  private fun transitionYtToLive() {
         val bId = ytBroadcastIdForTransition
         if (bId.isEmpty()) return
         Thread {
@@ -783,6 +799,7 @@ private fun notifyWebViewFailed() {
         try {
             try { multiStream?.stopStream() } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
+            endYtAndFbLive()
             try { multiStream?.stopPreview() } catch (_: Exception) {}
 
             isLive = false
