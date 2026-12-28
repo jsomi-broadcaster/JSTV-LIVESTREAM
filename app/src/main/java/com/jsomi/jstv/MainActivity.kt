@@ -948,7 +948,7 @@ inner class JsBridge {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
-        multiStream = MultiStream(this, arrayOf(ytChecker, fbChecker, tiktokChecker), null, null, null)
+        multiStream = MultiStream(this, arrayOf(fbChecker, ytChecker), null, null, null)
         askPermissionsInOrder() // FIX: was called before openGlView existed
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
