@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 private val ytChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
     override fun onNewBitrate(bitrate: Long) {
         safeUi {
             if (bitrate > 0 && !ytHasVideo) {
@@ -68,7 +68,7 @@ private val ytChecker = object : ConnectChecker {
 private val fbChecker = object : ConnectChecker {
     override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "FB CONNECTING...", Toast.LENGTH_SHORT).show() } }
     override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.makeText(this@MainActivity, "FB REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected && !tiktokConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
        override fun onNewBitrate(bitrate: Long) {
         safeUi {
                         if (bitrate > 0 && !fbHasVideo) { fbHasVideo = true; Toast.makeText(this@MainActivity, "FB VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show() }
@@ -79,30 +79,13 @@ private val fbChecker = object : ConnectChecker {
     override fun onAuthSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "FB AUTH OK - waiting for REAL CONNECTED", Toast.LENGTH_LONG).show() } }
 }
 
-private val tiktokChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "TikTok CONNECTING...", Toast.LENGTH_SHORT).show() } }
-    override fun onConnectionSuccess() { runOnUiThread { tiktokConnected = true; Toast.makeText(this@MainActivity, "TikTok REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected && !fbConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
-                override fun onNewBitrate(bitrate: Long) {
-            safeUi {
-                            if (bitrate > 0 && !tiktokHasVideo) { tiktokHasVideo = true; Toast.makeText(this@MainActivity, "TIKTOK VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show() }
-            }
-        }
-    override fun onDisconnect() { runOnUiThread { tiktokConnected = false; Toast.makeText(this@MainActivity, "TikTok DISCONNECTED", Toast.LENGTH_LONG).show() } }
-    override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "TikTok AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
-    override fun onAuthSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "TikTok AUTH OK - waiting for REAL CONNECTED", Toast.LENGTH_LONG).show() } }
-}
     private var isLive = false
     private var pendingLive = false
     private var ytHasVideo = false
     private var fbHasVideo = false
-    private var tiktokHasVideo = false
     private var isStartingPreview = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var jstvTimeoutRunnable: Runnable? = null
-    private var jstvFbDone = false
-    private var jstvYtDone = false
-    private var jstvTikTokDone = false
     private var currentFacing = CameraHelper.Facing.BACK
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var jstvUserId = ""
@@ -145,10 +128,6 @@ private val tiktokChecker = object : ConnectChecker {
     private var wantYt = false
     private var fbConnected = false
     private var ytConnected = false
-    // c - TikTok RTMP - Output(c) = (0,0,1)
-    private var tiktokJstvUrl = ""
-    private var wantTikTok = false
-    private var tiktokConnected = false
 
     private fun safeUi(block: () -> Unit) { if (isFinishing || isDestroyed) return; runOnUiThread { if (isFinishing || isDestroyed) return@runOnUiThread; try { block() } catch (_: Exception) {} } }
     private fun safeJs(js: String) { safeUi { if (::webView.isInitialized) webView.evaluateJavascript(js, null) } }
@@ -195,7 +174,6 @@ private val tiktokChecker = object : ConnectChecker {
         if (overlayView == null) buildOverlayView()
         val view = overlayView ?: return
 
-        // 1. Update text only if it changed (prevents marquee/scroll resets)
         if (overlayLogoTv?.text != streamLogo) {
             overlayLogoTv?.text = streamLogo
         }
@@ -210,13 +188,11 @@ private val tiktokChecker = object : ConnectChecker {
             overlayScrollTv?.text = streamScroll
         }
 
-        // 2. Update visibility
         overlayLogoTv?.visibility = if (showLogoOnStream) View.VISIBLE else View.GONE
         overlayTitleTv?.visibility = if (showTitleOnStream) View.VISIBLE else View.GONE
         overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
         overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
 
-        // 3. Measure using proper MeasureSpecs matching your 1280x720 canvas
         val widthSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
         view.measure(widthSpec, heightSpec)
@@ -228,33 +204,28 @@ private val tiktokChecker = object : ConnectChecker {
     }
 }
     
-// GENERIC CHECKER - UNUSED - MultiStream uses ytChecker / fbChecker / tiktokChecker
-// This one must NEVER mark any platform connected, or it lies about all 3
+// GENERIC CHECKER - UNUSED - MultiStream uses fbChecker / ytChecker
 override fun onConnectionStarted(url: String) { Log.e("JSTV_STREAM", "Generic checker started (ignored): $url") }
 override fun onConnectionSuccess() { runOnUiThread {
     Log.e("JSTV_STREAM", "Generic checker success IGNORED - waiting for per-destination checker")
-    // DO NOT set fbConnected / ytConnected / tiktokConnected here
-    // DO NOT call onAnyRealConnected() here
 } }
 override fun onConnectionFailed(reason: String) { runOnUiThread {
     Log.e("JSTV_STREAM", "Generic checker failed (ignored): $reason")
-    // DO NOT clear all flags here - per-destination checker owns its own flag
 } }
 override fun onNewBitrate(bitrate: Long) {}
 override fun onDisconnect() { runOnUiThread {
     Log.e("JSTV_STREAM", "Generic checker disconnect IGNORED")
-    // DO NOT clear all flags here
 } }
 override fun onAuthError() { runOnUiThread {
     Log.e("JSTV_STREAM", "Generic checker auth error IGNORED")
-    // DO NOT call onRealFailed() here
+        // DO NOT call onRealFailed() here
 } }
 override fun onAuthSuccess() {}
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
-        if (isLive) { val d2 = mutableListOf<String>(); if (wantYt && ytConnected) d2.add("YouTube"); if (wantFb && fbConnected) d2.add("Facebook"); if (wantTikTok && tiktokConnected) d2.add("TikTok"); safeUi { Toast.makeText(this, "LATE JOIN - " + d2.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }; safeJs("onLateLive('" + d2.joinToString(" • ") + "');"); return }
+        if (isLive) { val d2 = mutableListOf<String>(); if (wantYt && ytConnected) d2.add("YouTube"); if (wantFb && fbConnected) d2.add("Facebook"); safeUi { Toast.makeText(this, "LATE JOIN - " + d2.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }; safeJs("onLateLive('" + d2.joinToString(" • ") + "');"); return }
         if (!pendingLive) return
-        val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected) || (wantTikTok && tiktokConnected)
+        val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
         if (!anyConnected) return
         
         jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
@@ -262,7 +233,6 @@ override fun onAuthSuccess() {}
         val dests = mutableListOf<String>()
         if (wantYt && ytConnected) dests.add("YouTube")
         if (wantFb && fbConnected) dests.add("Facebook")
-        if (wantTikTok && tiktokConnected) dests.add("TikTok")
         if (dests.isEmpty()) { pendingLive = false; isLive = false; safeJs("onRealFailed();"); return }
         safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
                 safeJs("onJstvConnected();")
@@ -322,7 +292,7 @@ override fun onAuthSuccess() {}
         if (lastEmail.isNotBlank() && lastUid.isNotBlank()) { jstvUserId = lastUid; jstvUserEmail = lastEmail; jstvUserName = lastName.ifBlank { lastEmail.substringBefore("@") }; val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null) }
     }
     private fun normPlatform(p: String): String { val s = p.trim().lowercase(); return when (s) { "fb", "facebook", "facebook studio", "face", "f" -> "fb"; "yt", "youtube", "youtube studio", "you", "y" -> "yt"; else -> "fb" } }
-    private fun openStudioInChrome(platform: String) { val np = normPlatform(platform); studioPendingPlatform = np; val url = if (np == "yt") "https://studio.youtube.com" else if (np == "tiktok") "https://www.tiktok.com/live" else "https://www.facebook.com/live/producer"; studioContainer.visibility = View.VISIBLE; studioWebView.visibility = View.VISIBLE; studioWebView.loadUrl(url); studioContainer.bringToFront(); Toast.makeText(this, "Studio opened inside JSTV - BACK TO JSTV LIVE to return", Toast.LENGTH_LONG).show() }
+    private fun openStudioInChrome(platform: String) { val np = normPlatform(platform); studioPendingPlatform = np; val url = if (np == "yt") "https://studio.youtube.com" else "https://www.facebook.com/live/producer"; studioContainer.visibility = View.VISIBLE; studioWebView.visibility = View.VISIBLE; studioWebView.loadUrl(url); studioContainer.bringToFront(); Toast.makeText(this, "Studio opened inside JSTV - BACK TO JSTV LIVE to return", Toast.LENGTH_LONG).show() }
     private fun pasteKeyFromClipboard() { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; if (txt.isBlank()) { Toast.makeText(this, "Clipboard empty", Toast.LENGTH_LONG).show(); return }; studioKeyInput.setText(txt); studioKeyInput.setSelection(txt.length); Toast.makeText(this, "Pasted", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(this, "Paste failed", Toast.LENGTH_LONG).show() } }
     private fun addStudioKeyNow() { val k = studioKeyInput.text.toString().trim(); if (k.isBlank()) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); studioContainer.visibility = View.GONE; webView.evaluateJavascript("setPlatformKeyFromStudio('${p}','${k.replace("'", "")}');", null); Toast.makeText(this, "Key Added", Toast.LENGTH_LONG).show() }
     private fun showStudioHelp() { val p = normPlatform(studioPendingPlatform.ifBlank { "fb" }); val msg = if (p == "fb") "FACEBOOK - DIRECT\n\nTap + Add Facebook in JSTV, login, pick your Page. No Studio, no key copy." else "YOUTUBE - DIRECT\n\nTap + Add YouTube in JSTV, login with Google. No Studio, no key copy."; AlertDialog.Builder(this).setTitle("Direct - No Studio Needed").setMessage(msg).setPositiveButton("GOT IT") { d, _ -> d.dismiss() }.show() }
@@ -365,7 +335,7 @@ override fun onAuthSuccess() {}
             Toast.makeText(this, "FB SAVED: $body", Toast.LENGTH_LONG).show()
         }
     }
-                                                                                                                                                                                  private fun transitionYtToLive() {
+    private fun transitionYtToLive() {
         val bId = ytBroadcastIdForTransition
         if (bId.isEmpty()) return
         Thread {
@@ -440,7 +410,6 @@ override fun onAuthSuccess() {}
                     val safe = names[which].replace("'", "")
                     webView.evaluateJavascript("onJstvYtAdded('$safe');", null)
                     Toast.makeText(this, "YouTube Added: ${names[which]}", Toast.LENGTH_LONG).show()
-                    // FIX: do NOT create broadcast on ADD - Go Live creates fresh one
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "YouTube Channels failed: $body", Toast.LENGTH_LONG).show() }
         }
@@ -457,7 +426,6 @@ override fun onAuthSuccess() {}
                     prefs().edit().putString("fb_page_id", fbPageId).putString("fb_page_token", fbPageToken).putString("fb_page_name", names[which]).apply()
                     webView.evaluateJavascript("onJstvFbAdded('${names[which].replace("'", "")}');", null)
                     Toast.makeText(this, "Facebook Added: ${names[which]}", Toast.LENGTH_LONG).show()
-                    // FIX: do NOT create FB live on ADD - Go Live creates fresh one
                 }.show()
             } catch (e: Exception) { Toast.makeText(this, "Facebook Pages failed: $body", Toast.LENGTH_LONG).show() }
         }
@@ -481,7 +449,7 @@ override fun onAuthSuccess() {}
     
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
-        val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
+                val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); fetchYtChannelsJstv() } }
     }
 
@@ -565,35 +533,30 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     try { android.webkit.CookieManager.getInstance().removeAllCookies(null) } catch (_: Throwable) {}
     wantFb = false; fbConnected = false
     wantYt = false; ytConnected = false
-    wantTikTok = false; tiktokConnected = false
     isLive = false
     pendingLive = false
     try { webView.evaluateJavascript("onLogoutAll();", null) } catch (_: Throwable) {}
-    Toast.makeText(this, "Logged out - Facebook + Google signed out, TikTok RTMP cleared", Toast.LENGTH_SHORT).show()
+    Toast.makeText(this, "Logged out - Facebook + Google signed out", Toast.LENGTH_SHORT).show()
 }
-      private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean, wantTikTokP: Boolean) {
+      private fun startJstvLive(wantFbP: Boolean, wantYtP: Boolean) {
     if (pendingLive || isLive) {
         Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show()
         return
     }
 
-    // a = YouTube, b = Facebook, c = TikTok RTMP
+    // Facebook index 0, YouTube index 1
     wantFb = wantFbP
     wantYt = wantYtP
-    wantTikTok = wantTikTokP
 
     fbConnected = false
     ytConnected = false
-    tiktokConnected = false
-    ytHasVideo = false
+    ytHasVideo = false; fbHasVideo = false
 
     fbJstvUrl = ""
     ytJstvUrl = ""
-    tiktokJstvUrl = ""
 
-    // (0,0,0) - NOTHING
-    if (!wantFb && !wantYt && !wantTikTok) {
-        Toast.makeText(this, "Tick a or b or c", Toast.LENGTH_LONG).show()
+    if (!wantFb && !wantYt) {
+        Toast.makeText(this, "Tick Facebook or YouTube", Toast.LENGTH_LONG).show()
         return
     }
 
@@ -604,20 +567,13 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
     if (wantYt && ytAccessToken.isEmpty()) {
         ytAccessToken = prefs().getString("yt_token", "") ?: ""
     }
-    if (wantTikTok && tiktokJstvUrl.isEmpty()) {
-        tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: ""
-    }
 
     if (wantFb && fbPageToken.isEmpty()) {
-        Toast.makeText(this, "Tap + Add Facebook first - b", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Tap + Add Facebook first", Toast.LENGTH_LONG).show()
         return
     }
     if (wantYt && ytAccessToken.isEmpty()) {
-        Toast.makeText(this, "Tap + Add YouTube first - a", Toast.LENGTH_LONG).show()
-        return
-    }
-    if (wantTikTok && tiktokJstvUrl.isEmpty()) {
-        Toast.makeText(this, "Paste TikTok RTMP first - c", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Tap + Add YouTube first", Toast.LENGTH_LONG).show()
         return
     }
 
@@ -631,8 +587,7 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
                     if (fbJstvUrl.isEmpty()) {
                         wantFb = false
                         showToast("FB CREATE FAILED - no RTMP URL from Facebook")
-                        // Abort only if no other platform is selected
-                        if (!wantYt && !wantTikTok) {
+                        if (!wantYt) {
                             failStreamStart()
                             return@createFbLiveJstv
                         }
@@ -650,8 +605,6 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
             }
         } else if (wantYt) {
             proceedWithYouTube()
-        } else if (wantTikTok) {
-            startRealStream()
         }
     } catch (t: Throwable) {
         Log.e("JSTV_STREAM", "startJstvLive crash: $t")
@@ -664,7 +617,7 @@ private fun proceedWithYouTube() {
         try {
             if (ytJstvUrl.isEmpty()) {
                 wantYt = false
-                if (wantFb || wantTikTok) {
+                if (wantFb) {
                     showToast("YT skipped - other platforms still streaming")
                 } else {
                     showToast("YT CREATE FAILED - no RTMP URL from YouTube")
@@ -675,7 +628,7 @@ private fun proceedWithYouTube() {
             startRealStream()
         } catch (t: Throwable) {
             Log.e("JSTV_STREAM", "YT callback crash: $t")
-            if (wantFb || wantTikTok) {
+            if (wantFb) {
                 wantYt = false
                 startRealStream()
             } else {
@@ -707,16 +660,10 @@ private fun startRealStream() {
                 return@runOnUiThread
             }
 
-            // 1. Resolve URLs first before checking flags
-            if (wantTikTok && tiktokJstvUrl.isEmpty()) {
-                tiktokJstvUrl = prefs().getString("tiktok_rtmp_url", "") ?: ""
-            }
             if (wantYt && ytJstvUrl.isEmpty()) wantYt = false
             if (wantFb && fbJstvUrl.isEmpty()) wantFb = false
-            if (wantTikTok && tiktokJstvUrl.isEmpty()) wantTikTok = false
 
-            // 2. Abort early if no valid destination remains
-            if (!wantYt && !wantFb && !wantTikTok) {
+            if (!wantYt && !wantFb) {
                 pendingLive = false
                 Toast.makeText(this, "Select at least one destination with a valid URL", Toast.LENGTH_LONG).show()
                 notifyWebViewFailed()
@@ -726,12 +673,11 @@ private fun startRealStream() {
             val cam = multiStream
             if (cam == null) {
                 pendingLive = false
-                Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this, "Camera not ready", Toast.LENGTH_LONG).show()
                 notifyWebViewFailed()
                 return@runOnUiThread
             }
 
-            // 3. Start preview if needed
             if (!cam.isOnPreview) {
                 pendingLive = true
                 startCameraPreview()
@@ -746,10 +692,8 @@ private fun startRealStream() {
     return@runOnUiThread
 }
 
-            // 5. Start the active streams
             pendingLive = true
                       
-            // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
 if (wantYt) {
     try {
         cam.startStream(MultiType.RTMP, 1, ytJstvUrl)
@@ -760,23 +704,14 @@ if (wantYt) {
 }
 if (wantFb) {
     try {
-        cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
+        cam.startStream(MultiType.RTMP, 0, fbJstvUrl)
     } catch (t: Throwable) {
         Log.e("JSTV_STREAM", "FB startStream crash: $t")
         Toast.makeText(this, "FB START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
     }
 }
-if (wantTikTok) {
-    try {
-        cam.startStream(MultiType.RTMP, 1, tiktokJstvUrl)
-    } catch (t: Throwable) {
-        Log.e("JSTV_STREAM", "TikTok startStream crash: $t")
-        Toast.makeText(this, "TikTok START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
-    }
-}
             Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
 
-            // 6. Cancel any old timeout before scheduling a new 15s check
             connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) }
             connectTimeoutRunnable = Runnable {
                 if (pendingLive && !isLive) {
@@ -807,8 +742,6 @@ private fun notifyWebViewFailed() {
     if (!isLive && !pendingLive) return
     pendingLive = false
 
-    // Cancel both timeouts - startRealStream uses connectTimeoutRunnable,
-    // onAnyRealConnected uses jstvTimeoutRunnable
     try { connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) } } catch (_: Throwable) {}
     try { jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) } } catch (_: Throwable) {}
     connectTimeoutRunnable = null
@@ -821,8 +754,7 @@ private fun notifyWebViewFailed() {
 
     Thread {
         try {
-            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
-            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
             try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
             endYtAndFbLive()
@@ -835,19 +767,13 @@ private fun notifyWebViewFailed() {
          val _ended = mutableListOf<String>()
             if (wantYt && ytConnected) _ended.add("YouTube")
             if (wantFb && fbConnected) _ended.add("Facebook")
-            if (wantTikTok && tiktokConnected) _ended.add("TikTok")
 
-            // Clear all stream flags so next Stop does not show old destinations
             wantYt = false
             wantFb = false
-            wantTikTok = false
             ytConnected = false
             fbConnected = false
-            tiktokConnected = false
             ytHasVideo = false
                         runOnUiThread {
-                // FIX: Stop JS timer + save history NOW, not on OK press.
-                // If we wait for OK, liveSecs keeps counting while dialog is open.
                 try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
 
                 try {
@@ -859,7 +785,6 @@ private fun notifyWebViewFailed() {
                         .setPositiveButton("OK") { d, _ ->
                             d.dismiss()
                             try { startCameraPreview() } catch (_: Exception) {}
-                            // Do NOT call onRealStopped() here again - already called above
                         }.show()
                 } catch (_: Exception) {}
             }
@@ -879,24 +804,18 @@ inner class JsBridge {
         @JavascriptInterface
         fun logoutYouTube() { runOnUiThread { try { ytAccessToken = ""; prefs().edit().remove("yt_token").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvYtRemoved();", null); Toast.makeText(this@MainActivity, "YouTube logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
 
-        @JavascriptInterface
-        fun logoutTikTok() { runOnUiThread { try { prefs().edit().remove("tiktok_key").remove("tiktok_rtmp").apply(); try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvTiktokRemoved();", null); Toast.makeText(this@MainActivity, "TikTok logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
         @JavascriptInterface fun requestPermissionsInOrder() { runOnUiThread { askPermissionsInOrder() } }
-        @JavascriptInterface fun requestPermissions() { runOnUiThread { askPermissionsInOrder() } }
         @JavascriptInterface fun emailAuth(mode: String, name: String, email: String, pass: String) { runOnUiThread { doEmailAuth(mode, name, email, pass) } }
         @JavascriptInterface fun forgotPassword(email: String) { runOnUiThread { doForgotPassword(email) } }
         @JavascriptInterface fun signOut() { runOnUiThread { doSignOut() } }
-        @JavascriptInterface fun onPageChanged(page: String) {}
         @JavascriptInterface fun onJsError(msg: String) { runOnUiThread { Log.e("JSTV-JS", msg) } }
         @JavascriptInterface fun updateStreamOverlay(logo: String, title: String, sub: String, head: String, scroll: String, sLogo: Boolean, sTitle: Boolean, sHead: Boolean, sScroll: Boolean) { runOnUiThread { streamLogo = logo; streamTitle = title; streamSubtitle = sub; streamHeading = head; streamScroll = scroll; showLogoOnStream = sLogo; showTitleOnStream = sTitle; showHeadingOnStream = sHead; showScrollOnStream = sScroll; refreshOverlayView() } }
         @JavascriptInterface fun pauseLive() { runOnUiThread { tryPauseResume(true) } }
         @JavascriptInterface fun resumeLive() { runOnUiThread { tryPauseResume(false) } }
         @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
-        @JavascriptInterface fun pasteIntoBox(p: String) { runOnUiThread { if (p == "tiktok") { try { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; val txt = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""; webView.evaluateJavascript("onPastedIntoBox('tiktok','${txt.replace("'", "")}');", null) } catch (e: Exception) {} } else { Toast.makeText(this@MainActivity, "Direct - No key needed", Toast.LENGTH_LONG).show() } } }
         @JavascriptInterface fun jstvLoginFb() { runOnUiThread { loginFacebookJstv() } }
         @JavascriptInterface fun jstvLoginYt() { runOnUiThread { loginYouTubeJstv() } }
-        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean, tiktok: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt, tiktok) } }
-        @JavascriptInterface fun saveTikTokRtmp(url: String) { runOnUiThread { tiktokJstvUrl = url.trim(); prefs().edit().putString("tiktok_rtmp_url", tiktokJstvUrl).apply(); Toast.makeText(this@MainActivity, "TikTok RTMP Saved - c", Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
@@ -916,7 +835,7 @@ inner class JsBridge {
         root.addView(webView, FrameLayout.LayoutParams(-1, -1)); setContentView(root); webView.bringToFront(); webView.requestFocus()
         studioContainer = FrameLayout(this); studioContainer.visibility = View.GONE; studioContainer.setBackgroundColor(Color.TRANSPARENT)
         val studioInner = LinearLayout(this); studioInner.orientation = LinearLayout.VERTICAL
-        studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
+                studioWebView = WebView(this); studioWebView.settings.javaScriptEnabled = true; studioWebView.settings.domStorageEnabled = true; studioWebView.settings.databaseEnabled = true; studioWebView.settings.mediaPlaybackRequiresUserGesture = false; studioWebView.settings.loadWithOverviewMode = true; studioWebView.settings.useWideViewPort = true; studioWebView.webViewClient = WebViewClient(); studioWebView.webChromeClient = WebChromeClient(); studioWebView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f); studioWebView.visibility = View.GONE
         val topBar = LinearLayout(this); topBar.orientation = LinearLayout.VERTICAL; topBar.setBackgroundColor(Color.BLACK); topBar.setPadding(12, 12, 12, 8)
         val keyRow = LinearLayout(this); keyRow.orientation = LinearLayout.HORIZONTAL; keyRow.gravity = Gravity.CENTER_VERTICAL
         val closeBtn = Button(this); closeBtn.text = "BACK TO JSTV"; closeBtn.setBackgroundColor(Color.YELLOW); closeBtn.setTextColor(Color.BLACK); closeBtn.setOnClickListener { studioContainer.visibility = View.GONE; try { webView.evaluateJavascript("onBackFromStudio();", null) } catch (e: Exception) {} }
@@ -927,10 +846,7 @@ inner class JsBridge {
         val studioRow = LinearLayout(this); studioRow.orientation = LinearLayout.HORIZONTAL; studioRow.gravity = Gravity.CENTER_VERTICAL
         val backFbBtn = Button(this); backFbBtn.text = "BACK TO FACEBOOK STUDIO"; backFbBtn.setBackgroundColor(Color.rgb(24, 119, 242)); backFbBtn.setTextColor(Color.WHITE); backFbBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backFbBtn.setOnClickListener { openStudioInChrome("fb") }
         val backYtBtn = Button(this); backYtBtn.text = "BACK TO YOUTUBE STUDIO"; backYtBtn.setBackgroundColor(Color.RED); backYtBtn.setTextColor(Color.WHITE); backYtBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backYtBtn.setOnClickListener { openStudioInChrome("yt") }
-        // c - TikTok RTMP - Output(c) = (0,0,1)
-        // Output(a+c) - (1,0,1), Output(b+c) - (0,1,1), Output(a+b+c) - (1,1,1)
-        val backTikTokBtn = Button(this); backTikTokBtn.text = "BACK TO TIKTOK STUDIO"; backTikTokBtn.setBackgroundColor(Color.BLACK); backTikTokBtn.setTextColor(Color.WHITE); backTikTokBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); backTikTokBtn.setOnClickListener { openStudioInChrome("tiktok") }
-        studioRow.addView(backFbBtn); studioRow.addView(backYtBtn); studioRow.addView(backTikTokBtn)
+        studioRow.addView(backFbBtn); studioRow.addView(backYtBtn)
         val helpRow = LinearLayout(this); helpRow.orientation = LinearLayout.HORIZONTAL; helpRow.gravity = Gravity.CENTER_VERTICAL
         val helpTxt = TextView(this); helpTxt.text = "DIRECT - Login, no Studio key needed"; helpTxt.setTextColor(Color.YELLOW); helpTxt.textSize = 11f; helpTxt.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         val helpBtn = Button(this); helpBtn.text = "HOW?"; helpBtn.setBackgroundColor(Color.argb(255, 51, 51, 51)); helpBtn.setTextColor(Color.WHITE); helpBtn.setOnClickListener { showStudioHelp() }
@@ -947,9 +863,8 @@ inner class JsBridge {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        // FIX - protect Pedro, DO NOT auto-start camera - now OUTSIDE the HTML string
         multiStream = MultiStream(this, arrayOf(fbChecker, ytChecker), null, null, null)
-        askPermissionsInOrder() // FIX: was called before openGlView existed
+        askPermissionsInOrder()
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
         <style>
@@ -1014,22 +929,8 @@ inner class JsBridge {
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:86px;left:16px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px"><span class="removeX" data-remove="ovLogo">✕</span><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
         <div id="ovTitle" class="drag" style="display:none;top:170px;left:16px;background:rgba(0,0,0,.75);border-left:4px solid gold;padding:10px 14px;border-radius:8px"><span class="removeX" data-remove="ovTitle">✕</span><b id="ovTitleText" contenteditable="true" style="font-size:18px">Mtume Kevin Liyayi</b><br><span id="ovTitleSub" contenteditable="true" style="color:gold;font-size:13px">Jehovah Shalom TV</span></div>
-        <div id="ovHeading" class="drag" style="display:none;top:300px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:10px 14px;border-radius:8px;text-align:center"><span class="removeX" data-remove="ovHeading">✕</span><b id="ovHeadingText" contenteditable="true" style="font-size:22px">SUNDAY SERVICE LIVE</b></div>
-        <div id="ovScroll" class="drag" style="display:none;bottom:200px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;overflow:hidden"><span class="removeX" data-remove="ovScroll">✕</span><div class="scrollInner" id="ovScrollText" contenteditable="true" style="font-size:15px">📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live - </div></div>
-        <div id="ovFile" class="drag" style="display:none;top:430px;left:50%;transform:translateX(-50%);background:#222;padding:10px;border-radius:12px;text-align:center"><span class="removeX" data-remove="ovFile">✕</span><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
-        <div id="ovWidget" class="drag" style="display:none;top:380px;left:50%;transform:translateX(-50%);text-align:center;padding:14px"><span class="removeX" data-remove="ovWidget">✕</span><div id="ovWidgetInner" style="font-size:28px;font-weight:bold">SUNDAY SERVICE LIVE</div><div id="ovWidgetSub" style="font-size:14px;color:gold">Jehovah Shalom TV</div></div>
-        <div id="ovSaver" class="drag" style="display:none;top:0;left:0;width:100%;height:100%;background:#000;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:26"><span class="removeX" data-remove="ovSaver">✕</span><h1 id="ovSaverTitle" style="font-size:36px">BE RIGHT BACK</h1><p id="ovSaverSub" style="color:#aaa;margin-top:10px">JSTV Live - Please wait</p></div>
-        <div id="ovClock" class="drag" style="display:none;top:86px;right:14px;background:rgba(0,0,0,.7);padding:10px 14px;border-radius:10px;text-align:center"><span class="removeX" data-remove="ovClock">✕</span><div id="ovClockInner" style="font-size:22px;font-weight:bold">00:00:00</div><div style="font-size:11px;color:#aaa">JSTV LIVE TIME</div></div>
-        <div id="ovLocation" class="drag" style="display:none;top:150px;left:14px;background:rgba(0,0,0,.7);padding:8px 12px;border-radius:20px"><span class="removeX" data-remove="ovLocation">✕</span><span id="ovLocationInner" style="font-size:14px">📍 Mombasa, Kenya • ● LIVE</span></div>
-        <div class="center"><div class="icon" onclick="openStudio()">STUDIO</div><button class="ready" id="mainBtn" onclick="mainAction()">Ready</button><div class="icon" onclick="openOneStudio()"><span style="background:#1877F2;color:#fff;border-radius:50%;padding:2px 7px;font-weight:bold">f</span> <span style="background:#FF0000;color:#fff;border-radius:6px;padding:2px 6px">▶</span> <span style="background:#000;color:#fff;border:1px solid #fff;border-radius:50%;padding:2px 6px">♪</span></div></div>
-        <div class="tabs"><button onclick="openLiveTab()" id="tabLive" class="on">LIVE</button><button onclick="openStudioTab()">STUDIO</button><button onclick="openComments()">💬 COMMENTS</button></div></div>
-        <div id="introFull"><div style="font-size:60px">✝️</div><h1 id="introFullTitle">JSTV LIVE</h1><p id="introFullSub">Jehovah Shalom - The Lord is Peace</p><video id="introFullVideo" style="display:none;width:90%;max-width:400px" autoplay muted playsinline></video><img id="introFullImg" style="display:none;width:90%;max-width:400px"></div>
-        <div id="introPage" class="overlay2"><h2>🎬 Intro</h2><div class="card"><b>Intro Title</b><input id="introTitle" value="JSTV LIVE"><b>Intro Subtitle</b><input id="introSub" value="Jehovah Shalom - The Lord is Peace - Judges 6:24"><b>Intro Video / Image</b><input type="file" accept="image/*,video/*" onchange="loadIntroFile(this)"><label><input type="checkbox" id="introEnabled" checked style="width:auto"> Play Intro when LIVE starts</label></div><button class="btn btn-green" onclick="saveIntroAndContinue()">✅ Save Intro - Continue</button><button class="btn btn-dark" onclick="skipIntro()">Skip Intro - Go Live Direct</button></div>
-        <div id="devLoginPage" class="overlay2" style="z-index:90"><h2>Developer Only</h2><p style="color:#aaa">Enter Developer PIN</p><input id="devPin" type="password" placeholder="Developer PIN"><button class="btn btn-dark" onclick="document.getElementById('devLoginPage').style.display='none'">Cancel</button></div>
-        <div id="devPanel" class="overlay2" style="z-index:90"><h2>🛡 Developer Panel</h2><p style="color:#00ff88">You are Developer - Local only on this phone</p><div class="card"><b>📺 Your Live History (This Phone Only)</b><div id="devHistoryList"></div><button class="btn btn-dark" onclick="devRefreshHistory()">Refresh History</button></div><button class="btn btn-dark" onclick="document.getElementById('devPanel').style.display='none'">Close Developer Panel</button></div>
-        <div id="quickPanel" class="overlay"><h2>Quick Settings</h2><p id="quickUser" onclick="devTap()">User: Not signed in - Tap 5x for Developer</p><h3>Live History (This Phone Only)</h3><div id="historyListQuick"></div><button class="btn" style="background:red;color:#fff" onclick="signOut()">Sign Out - JSTV</button><button class="btn" onclick="document.getElementById('quickPanel').style.display='none'">Close</button></div>
-        <div id="commentsPage" class="overlay2" style="background:#000;padding:0"><div class="stickyBar" style="padding:12px"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeComments()">⬅ BACK TO LIVE</button></div><div style="padding:0 16px 16px"><h2>💬 Comments</h2><p style="color:#aaa;font-size:14px">Real comments are only in Facebook / YouTube / TikTok in Chrome. Tap below to open them.</p><button class="btn btn-blue" onclick="tapPlatform('fb')">Open Facebook - See Real Comments</button><button class="btn" style="background:red;color:#fff" onclick="tapPlatform('yt')">Open YouTube - See Real Comments</button><button class="btn" style="background:#000;color:#fff;border:1px solid #fff" onclick="tapPlatform('tiktok')">Open TikTok - See Real Comments</button></div></div>
-        <div id="studioPage" class="overlay"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeStudio()">⬅ BACK TO LIVE CAMERA</button></div><h2>My Studio - Setup Goes On Screen</h2>
+        <div id="ovHeading" class="drag" style="display:none;top:300px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:10px 
+                <div id="studioPage" class="overlay"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeStudio()">⬅ BACK TO LIVE CAMERA</button></div><h2>My Studio - Setup Goes On Screen</h2>
         <div class="card" style="border:2px solid #00ff88"><h3>📺 ON SCREEN NOW</h3><div id="onScreenList"></div><button class="btn btn-dark" id="removeAllBtn" style="display:none" onclick="clearAllOverlays()">Remove ALL</button></div>
         <div class="card"><b>🎬 INTRO</b><input id="editIntroTitle" value="JSTV LIVE" oninput="document.getElementById('introTitle').value=this.value"><input type="file" accept="image/*,video/*" onchange="loadIntroFile(this)"><button class="btn btn-green" onclick="openIntroPage()">+ ADD / EDIT INTRO</button></div>
         <div class="card"><b>🔁 LOOP FILE</b><input type="file" accept="video/*,image/*" onchange="loadLoopFile(this)"><p id="loopChosenLabel" style="color:#aaa">No Loop file yet</p><button class="btn btn-dark" id="previewLoopBtn" style="display:none" onclick="previewLoop()">Show Loop File</button></div>
@@ -1040,32 +941,27 @@ inner class JsBridge {
         <div class="card"><b>4. SCROLLING TEXT</b><input id="editScrollText" value="📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live -" oninput="syncOverlay()"><button class="btn btn-green" onclick="addScrollToScreen()">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeScrollBtn" style="display:none" onclick="removeFromScreen('ovScroll')">Remove</button></div>
         <div class="card"><b>5. FILES & LOOP</b><input type="file" accept="image/*,video/*" onchange="loadFile(this)"><p id="fileChosenLabel" style="color:#aaa">No file chosen yet</p><div id="fileList"></div><button class="btn btn-dark" id="playFileBtn" style="display:none" onclick="playFile()">▶ Play File</button><button class="btn btn-green" id="addFileBtn" style="display:none" onclick="addToScreen('ovFile')">+ ADD TO SCREEN</button><button class="btn btn-dark" id="removeFileBtn" style="display:none" onclick="removeFromScreen('ovFile')">Remove</button></div>
         <div class="stickyBottom"><button class="btn btn-green" onclick="closeStudio()">✅ DONE - BACK TO LIVE</button></div></div>
-        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2 style="text-align:center">Welcome!</h2><p style="text-align:center;color:#ccc">Broadcast on the platform you want.</p><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:14px 0"><div onclick="jstvLoginFb()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:bold;color:#fff">f</div><p>Facebook</p></div><div onclick="jstvLoginYt()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;background:#FF0000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;color:#fff">▶</div><p>YouTube</p></div><div onclick="document.getElementById('tiktokKeyInput').focus()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;background:#000;border:2px solid #fff;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff">♪</div><p>TikTok</p></div><div onclick="document.getElementById('tiktokKeyInput').focus()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;border:2px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff">+</div><p>Custom RTMP</p></div></div><p style="color:#00ff88">Tick 1, 2 or 3 below, login with YOUR account, GO LIVE</p>
+        <div id="studioPicker" class="overlay2"><div class="stickyBar"><button class="smallBtn" style="background:gold;color:#000;flex:1" onclick="closeOneStudio()">⬅ BACK TO LIVE</button></div><h2 style="text-align:center">Welcome!</h2><p style="text-align:center;color:#ccc">Broadcast on the platform you want.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0"><div onclick="jstvLoginFb()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:bold;color:#fff">f</div><p>Facebook</p></div><div onclick="jstvLoginYt()" style="background:#2a2a2a;border-radius:14px;padding:18px 6px;text-align:center"><div style="width:52px;height:52px;margin:auto;background:#FF0000;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;color:#fff">▶</div><p>YouTube</p></div></div><p style="color:#00ff88">Tick 1 or 2 below, login with YOUR account, GO LIVE</p>
         <div class="card" style="border:2px solid #FFD700"><b>☑️ 1. TICK WHERE YOU WANT TO GO LIVE</b>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
-        <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkTikTok" style="width:28px;height:28px" onchange="setTick('tiktok',this.checked)"><span style="width:36px;height:36px;background:#000;border:1px solid #fff;border-radius:12px;display:flex;align-items:center;justify-content:center">♪</span> TikTok <span id="chkTikTokState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label></div>
         <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
         <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - DIRECT</b><p id="ytJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="jstvLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
-        <div class="card" style="border:2px solid #fff"><b>♪ 4. TIKTOK - RTMP</b><p id="tiktokJstvState" style="color:#aaa;font-size:13px">Not added - Paste TikTok RTMP from TikTok Studio</p><input id="tiktokKeyInput" placeholder="Paste TikTok RTMP URL here - rtmp://..."><div style="display:flex;gap:8px"><button class="smallBtn" style="background:#fff;color:#000;flex:1" onclick="pasteInto('tiktok')">PASTE</button><button class="smallBtn" style="background:#00ff88;color:#000;flex:1" onclick="saveTikTokRtmp()">SAVE TIKTOK RTMP - c</button></div></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
         <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
         <script>
         window.onerror=function(m){try{if(window.Android)Android.onJsError(String(m))}catch(e){}return false};
-        let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false,tiktok:false};let platformTicked={fb:false,yt:false,tiktok:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;
+        let loggedInEmail='';let pendingPlatform='';let platformAdded={fb:false,yt:false};let platformTicked={fb:false,yt:false};let devTaps=0;let liveTimerInt=null;let liveSecs=0;let introUrl='';let introIsVideo=false;let loopUrl='';let loopIsVideo=false;let currentLiveMode='camera';let introEnabled=true;
         let uploadedFiles=[];let setupShown=false;
         function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
         function safeGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
         function safeSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-        function show(id){try{if(loggedInEmail&&(id==='p1'||id==='p2'||id==='p3')){id='p4'} if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first');return} document.querySelectorAll('.page').forEach(function(p){p.classList.remove('show');p.style.display='none'});var t=document.getElementById(id);if(t){t.classList.add('show');t.style.display='block'}window.scrollTo(0,0);if(id==='p4'){showDefaultSetup()}if(window.Android){try{Android.onPageChanged(id)}catch(e){}}}catch(e){if(window.Android)Android.onJsError('show:'+e.message)}}
+        function show(id){try{if(loggedInEmail&&(id==='p1'||id==='p2'||id==='p3')){id='p4'} if(id==='p4'&&!loggedInEmail){alert('Login to JSTV first');return} document.querySelectorAll('.page').forEach(function(p){p.classList.remove('show');p.style.display='none'});var t=document.getElementById(id);if(t){t.classList.add('show');t.style.display='block'}window.scrollTo(0,0);if(id==='p4'){showDefaultSetup()}}catch(e){if(window.Android)Android.onJsError('show:'+e.message)}}
         function goToPermissions(){show('p2');return false}
         function requestJstvPermissions(){if(window.Android)Android.requestPermissionsInOrder();show('p3')}
         function onBackFromStudio(){document.getElementById('studioPicker').style.display='block';restoreKeys();refreshPlatformUI()}
         function cleanKeyJS(k,isFb){k=(k||'').trim().replace(/\s/g,'');if(k.indexOf('://')>=0){if(k.indexOf('/rtmp/')>=0)k=k.split('/rtmp/').pop();else if(k.indexOf('/live2/')>=0)k=k.split('/live2/').pop();else k=k.split('/').pop()}if(!isFb&&k.indexOf('?')>=0)k=k.split('?')[0];return k.replace(/["']/g,'')}
-        function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':(p==='tiktok'||p==='tt')?'tiktok':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else if(np==='tiktok'){document.getElementById('tiktokKeyInput').value=ck;safeSet('jstv_tiktok_rtmp',k)}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
-        function pasteInto(which){if(window.Android)Android.pasteIntoBox(which)}
-        function onPastedIntoBox(w,txt){var id=(w==='fb')?'fbKeyInput':(w==='tiktok'?'tiktokKeyInput':'ytKeyInput');document.getElementById(id).value=txt;alert('Pasted - Now tap ADD / SAVE')}
-        function addKeyFromBox(which){alert('Direct - No key needed. Use + ADD FACEBOOK / + ADD YOUTUBE above. For TikTok paste RTMP + SAVE.')}
+        function setPlatformKeyFromStudio(p,k){var np=(p==='fb'||p==='facebook')?'fb':'yt';var ck=cleanKeyJS(k,np==='fb');if(np==='fb'){document.getElementById('fbKeyInput').value=ck}else{document.getElementById('ytKeyInput').value=ck}platformAdded[np]=true;platformTicked[np]=true;refreshPlatformUI();syncTickBoxes()}
         function togglePass(){let el=document.getElementById('authPass');el.type=el.type==='password'?'text':'password'}
         function emailAuth(m){let n=document.getElementById('authName').value.trim();let e=document.getElementById('authEmail').value.trim();let p=document.getElementById('authPass').value;if(window.Android)Android.emailAuth(m,n,e,p)}
         function forgotPassword(){let e=document.getElementById('authEmail').value.trim();if(window.Android)Android.forgotPassword(e)}
@@ -1096,7 +992,7 @@ inner class JsBridge {
         function makeLoopText(t){t=(t||'').trim();if(!t)return'';return(t+'  •  '+t+'  •  '+t+'  •  ')}
         function addScrollToScreen(){let v=document.getElementById('editScrollText').value;document.getElementById('ovScrollText').innerText=makeLoopText(v);let el=document.getElementById('ovScrollText');el.style.animation='none';void el.offsetWidth;el.style.animation='';addToScreen('ovScroll')}
         function addUploadedFile(name){uploadedFiles.push({name:name,star:false});renderFileList()}
-        function renderFileList(){let el=document.getElementById('fileList');if(!el)return;if(uploadedFiles.length===0){el.innerHTML='<p style="color:#aaa">No files yet.</p>';return}el.innerHTML=uploadedFiles.map((f,i)=>{return '<div class="onScreenItem"><b>'+(f.star?'★ ':'☆ ')+escHtml(f.name)+'</b><div><button class="smallBtn" style="background:gold;color:#000" onclick="toggleStarFile('+i+')">'+(f.star?'★':'☆')+'</button><button class="smallBtn" style="background:red;color:#fff" onclick="deleteUploadedFile('+i+')">🗑 DELETE</button></div></div>'}).join('')}
+        function renderFileList(){let el=document.getElementById('fileList');if(!el)return;if(uploadedFiles.length===0){el.innerHTML='<p style="color:#aaa">No files yet.</p>';return}el.innerHTML=uploadedFiles.map((f,i)=>{return '<div class="onScreenItem"><b>'+(f.star?'★ ':'☆ ')+escHtml(f.name)+'</b><div><button class="smallBtn" style="background:gold;color:#000" onclick="toggleStarFile('+i+')"> '+(f.star?'★':'☆')+'</button><button class="smallBtn" style="background:red;color:#fff" onclick="deleteUploadedFile('+i+')">🗑 DELETE</button></div></div>'}).join('')}
         function toggleStarFile(i){uploadedFiles[i].star=!uploadedFiles[i].star;renderFileList()}
         function deleteUploadedFile(i){if(!confirm('Delete '+uploadedFiles[i].name+' ?'))return;uploadedFiles.splice(i,1);renderFileList();if(uploadedFiles.length===0){document.getElementById('ovFile').style.display='none';try{document.getElementById('ovVideo').pause()}catch(e){}document.getElementById('ovVideo').removeAttribute('src');document.getElementById('ovVideo').load();document.getElementById('ovImage').removeAttribute('src');document.getElementById('fileChosenLabel').innerText='No file chosen yet';document.getElementById('playFileBtn').style.display='none';document.getElementById('addFileBtn').style.display='none'}alert('Deleted')}
         function loadFile(inp){let f=inp.files[0];if(!f)return;document.getElementById('fileChosenLabel').innerText='Chosen: '+f.name;document.getElementById('playFileBtn').style.display='block';document.getElementById('addFileBtn').style.display='block';let url=URL.createObjectURL(f);let vid=document.getElementById('ovVideo');let img=document.getElementById('ovImage');if(f.type.startsWith('video')){vid.src=url;vid.style.display='block';img.style.display='none';vid.play()}else{img.src=url;img.style.display='block';vid.style.display='none'}document.getElementById('ovFileText').innerText=f.name;addUploadedFile(f.name);addToScreen('ovFile')}
@@ -1120,23 +1016,21 @@ inner class JsBridge {
         function togglePauseLive(){if(!isLive){alert('Start LIVE first');return}if(!isPaused){isPaused=true;document.getElementById('pauseBtn').innerText='RESUME';document.getElementById('pauseBanner').style.display='block';let s=document.getElementById('ovSaver');s.style.display='flex';document.getElementById('ovSaverTitle').innerText='PAUSED - BE RIGHT BACK';document.getElementById('ovSaverSub').innerText='Jehovah Shalom TV - Please wait';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs)+' • PAUSED';if(window.Android)Android.pauseLive();alert('PAUSED - Tap RESUME - Live does NOT end.')}else{resumeLive()}}
         function resumeLive(){isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('liveBadge').innerText='● LIVE '+fmtTime(liveSecs);if(window.Android)Android.resumeLive();alert('RESUMED')}
         function switchToFileLive(){if(!isLive){alert('Start LIVE first');return}if(currentLiveMode==='loop'){setLiveMode('camera');document.getElementById('fileLiveBtn').innerText='FILE';alert('Back to CAMERA - File overlay off')}else{if(!loopUrl){alert('No File yet - Go to STUDIO > LOOP FILE > Upload first');return}setLiveMode('loop');document.getElementById('fileLiveBtn').innerText='CAMERA';alert('FILE overlay shown - Camera still sends to viewers, file is a small box on screen.')}}
-        function tapPlatform(which){var _n=(which==='fb'||which==='facebook')?'Facebook':(which==='tiktok'||which==='tt')?'TikTok':'YouTube';alert('Opening '+_n+' Studio. Comments are inside '+_n+' app - JSTV does not fetch comments yet.');if(window.Android)Android.openPlatformStudio(which)}
-        function setTick(which,checked){var w=(which==='fb'||which==='facebook')?'fb':(which==='tiktok'||which==='tt')?'tiktok':'yt';platformTicked[w]=!!checked;safeSet('jstv_tick_fb',platformTicked.fb?'1':'0');safeSet('jstv_tick_yt',platformTicked.yt?'1':'0');safeSet('jstv_tick_tiktok',platformTicked.tiktok?'1':'0');refreshPlatformUI();syncTickBoxes()}
-        function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt, tt=!!platformTicked.tiktok;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var c=document.getElementById('chkTikTok');if(c)c.checked=tt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}var sTt=document.getElementById('chkTikTokState');if(sTt){sTt.innerText=tt?'TICKED - Will Go Live':'Not ticked';sTt.style.color=tt?'#00ff88':'#aaa'}}
+        function tapPlatform(which){var _n=(which==='fb'||which==='facebook')?'Facebook':'YouTube';alert('Opening '+_n+' Studio. Comments are inside '+_n+' app - JSTV does not fetch comments yet.');if(window.Android)Android.openPlatformStudio(which)}
+        function setTick(which,checked){var w=(which==='fb'||which==='facebook')?'fb':'yt';platformTicked[w]=!!checked;safeSet('jstv_tick_fb',platformTicked.fb?'1':'0');safeSet('jstv_tick_yt',platformTicked.yt?'1':'0');refreshPlatformUI();syncTickBoxes()}
+        function syncTickBoxes(){var fb=!!platformTicked.fb, yt=!!platformTicked.yt;var a=document.getElementById('chkFb');if(a)a.checked=fb;var b=document.getElementById('chkYt');if(b)b.checked=yt;var sFb=document.getElementById('chkFbState');if(sFb){sFb.innerText=fb?'TICKED - Will Go Live':'Not ticked';sFb.style.color=fb?'#00ff88':'#aaa'}var sYt=document.getElementById('chkYtState');if(sYt){sYt.innerText=yt?'TICKED - Will Go Live':'Not ticked';sYt.style.color=yt?'#00ff88':'#aaa'}}
         function refreshPlatformUI(){try{syncTickBoxes()}catch(e){}}
         function openOneStudio(){restoreKeys();document.getElementById('studioPicker').style.display='block';refreshPlatformUI()}
         function closeOneStudio(){document.getElementById('studioPicker').style.display='none'}
-        function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';platformTicked.tiktok=safeGet('jstv_tick_tiktok')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='SAVED LOGIN (not tested) - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#FFD700'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='SAVED LOGIN (not tested) - '+(safeGet('jstv_jstv_yt_name')||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#FFD700'}if(safeGet('jstv_tiktok_rtmp')){platformAdded.tiktok=true;var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='SAVED - TikTok RTMP, not tested yet';ttEl.style.color='#FFD700'}var ttIn=document.getElementById('tiktokKeyInput');if(ttIn)ttIn.value=safeGet('jstv_tiktok_rtmp')}}catch(e){}}
+        function restoreKeys(){try{platformTicked.fb=safeGet('jstv_tick_fb')==='1';platformTicked.yt=safeGet('jstv_tick_yt')==='1';if(safeGet('jstv_jstv_fb')==='1'){platformAdded.fb=true;document.getElementById('fbJstvState').innerText='SAVED LOGIN (not tested) - '+safeGet('jstv_jstv_fb_name');document.getElementById('fbJstvState').style.color='#FFD700'}if(safeGet('jstv_jstv_yt')==='1'){platformAdded.yt=true;document.getElementById('ytJstvState').innerText='SAVED LOGIN (not tested) - '+(safeGet('jstv_jstv_yt_name')||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#FFD700'}}catch(e){}}
         function jstvLoginFb(){if(window.Android)Android.jstvLoginFb()}
         function jstvLoginYt(){if(window.Android)Android.jstvLoginYt()}
         function onJstvFbAdded(name){platformAdded.fb=true;platformTicked.fb=true;safeSet('jstv_jstv_fb','1');safeSet('jstv_jstv_fb_name',name);safeSet('jstv_tick_fb','1');document.getElementById('fbJstvState').innerText='ADDED - login saved, not streaming - '+name;document.getElementById('fbJstvState').style.color='#FFD700';refreshPlatformUI();syncTickBoxes();alert('Facebook Added: '+name)}
         function onJstvYtAdded(name){platformAdded.yt=true;platformTicked.yt=true;safeSet('jstv_jstv_yt','1');safeSet('jstv_tick_yt','1');if(name)safeSet('jstv_jstv_yt_name',name);document.getElementById('ytJstvState').innerText='ADDED - login saved, not streaming - '+(name||'Name not saved - Login again');document.getElementById('ytJstvState').style.color='#FFD700';refreshPlatformUI();syncTickBoxes();alert('YouTube Added: '+(name||'Name not saved - Login again'))}
-        function saveTikTokRtmp(){var v=document.getElementById('tiktokKeyInput').value.trim();if(!v){alert('Paste TikTok RTMP first');return}if(!(v.indexOf('rtmp://')===0||v.indexOf('rtmps://')===0)){alert('Not a valid RTMP - Must start with rtmp:// or rtmps://');return}safeSet('jstv_tiktok_rtmp',v);platformAdded.tiktok=true;platformTicked.tiktok=true;safeSet('jstv_tick_tiktok','1');if(window.Android)Android.saveTikTokRtmp(v);var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='PASTED - TikTok RTMP saved, not tested yet';ttEl.style.color='#FFD700'}refreshPlatformUI();syncTickBoxes();alert('TikTok RTMP pasted - Not tested yet, will test when you go LIVE')}
         function onJstvFbRemoved(){platformAdded.fb=false;platformTicked.fb=false;safeSet('jstv_jstv_fb','0');safeSet('jstv_tick_fb','0');document.getElementById('fbJstvState').innerText='Not added - Login with YOUR Facebook';document.getElementById('fbJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
         function onJstvYtRemoved(){platformAdded.yt=false;platformTicked.yt=false;safeSet('jstv_jstv_yt','0');safeSet('jstv_tick_yt','0');document.getElementById('ytJstvState').innerText='Not added - Login with YOUR Google';document.getElementById('ytJstvState').style.color='#aaa';refreshPlatformUI();syncTickBoxes();}
-        function onJstvTiktokRemoved(){platformAdded.tiktok=false;platformTicked.tiktok=false;safeSet('jstv_tiktok_rtmp','');safeSet('jstv_tick_tiktok','0');var ttEl=document.getElementById('tiktokJstvState');if(ttEl){ttEl.innerText='Not added - Paste TikTok RTMP';ttEl.style.color='#aaa'}refreshPlatformUI();syncTickBoxes();}
-        function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt&&!platformTicked.tiktok){alert('Tick a or b or c first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page - b');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google - a');return}if(platformTicked.tiktok&&!platformAdded.tiktok){alert('Paste TikTok RTMP + tap SAVE - c');return}document.getElementById('studioPicker').style.display='none';playIntroThen(function(){doStartLiveJstv()})}
-        function doStartLiveJstv(){enterLiveMode();let dests=[];if(platformTicked.yt)dests.push('YouTube');if(platformTicked.fb)dests.push('Facebook');if(platformTicked.tiktok)dests.push('TikTok');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt,platformTicked.tiktok)}
+        function startFromOneStudio(){if(!platformTicked.fb&&!platformTicked.yt){alert('Tick Facebook or YouTube first');return}if(platformTicked.fb&&!platformAdded.fb){alert('Tap + ADD FACEBOOK first - Login with YOUR Page');return}if(platformTicked.yt&&!platformAdded.yt){alert('Tap + ADD YOUTUBE first - Login with YOUR Google');return}document.getElementById('studioPicker').style.display='none';playIntroThen(function(){doStartLiveJstv()})}
+                function doStartLiveJstv(){enterLiveMode();let dests=[];if(platformTicked.yt)dests.push('YouTube');if(platformTicked.fb)dests.push('Facebook');liveDests=dests;liveStartTime=Date.now();document.getElementById('mainBtn').innerText='CONNECTING...';document.getElementById('liveBottomDest').innerText=dests.join(' • ');syncOverlay();showConnecting();if(window.Android)Android.startJstvLive(platformTicked.fb,platformTicked.yt)}
         function showConnecting(){document.getElementById('mainBtn').innerText='CONNECTING...'}
         function onJstvConnecting(){showConnecting()}
         function onJstvConnected(){document.getElementById('mainBtn').innerText='CONNECTING... - Waiting for server'}
@@ -1144,7 +1038,7 @@ inner class JsBridge {
         function onLateLive(s){if(!s)return;liveDests=s.split(' • ');var e=document.getElementById('liveBottomDest');if(e)e.innerText=s;var b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+fmtTime(liveSecs)+' • '+s}
         function onRealFailed(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready'}
         function onRealStopped(){isLive=false;isPaused=false;document.getElementById('pauseBtn').innerText='PAUSE';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';document.getElementById('fileLiveBtn').innerText='FILE';exitLiveMode();stopLiveTimer();document.getElementById('mainBtn').innerText='Ready';saveLiveHistory(liveDests,Math.floor(liveSecs/60));alert('Live ended - Confirmed by Android. '+(liveDests.length?'Check '+liveDests.join(' + ')+'.':'No platform was live.'))}
-        function mainAction(){if(isLive){endLive();return}restoreKeys();if(!platformAdded.fb&&!platformAdded.yt&&!platformAdded.tiktok){if(confirm('Add platform first?\n\nNo platform added yet. Tap OK to add Facebook, YouTube or TikTok.'))openOneStudio();return}openIntroPage()}
+        function mainAction(){if(isLive){endLive();return}restoreKeys();if(!platformAdded.fb&&!platformAdded.yt){if(confirm('Add platform first?\n\nNo platform added yet. Tap OK to add Facebook or YouTube.'))openOneStudio();return}openIntroPage()}
                 function askIntroOrLive(name){
           var old=document.getElementById('askNext'); if(old)old.remove();
           var d=document.createElement('div'); d.id='askNext';
