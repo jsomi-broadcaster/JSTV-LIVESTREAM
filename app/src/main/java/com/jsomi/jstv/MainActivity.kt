@@ -751,9 +751,30 @@ private fun startRealStream() {
             pendingLive = true
                       
             // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
-if (wantYt) cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
-if (wantFb) cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
-if (wantTikTok) cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+if (wantYt) {
+    try {
+        cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
+    } catch (t: Throwable) {
+        Log.e("JSTV_STREAM", "YT startStream crash: $t")
+        Toast.makeText(this, "YT START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
+    }
+}
+if (wantFb) {
+    try {
+        cam.startStream(MultiType.RTMP, 1, fbJstvUrl)
+    } catch (t: Throwable) {
+        Log.e("JSTV_STREAM", "FB startStream crash: $t")
+        Toast.makeText(this, "FB START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
+    }
+}
+if (wantTikTok) {
+    try {
+        cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+    } catch (t: Throwable) {
+        Log.e("JSTV_STREAM", "TikTok startStream crash: $t")
+        Toast.makeText(this, "TikTok START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
+    }
+}
             Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
 
             // 6. Cancel any old timeout before scheduling a new 15s check
