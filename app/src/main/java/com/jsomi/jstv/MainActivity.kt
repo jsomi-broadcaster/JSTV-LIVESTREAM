@@ -822,7 +822,9 @@ private fun notifyWebViewFailed() {
 
     Thread {
         try {
-            try { multiStream?.stopStream() } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 2) } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
             endYtAndFbLive()
             try { multiStream?.stopPreview() } catch (_: Exception) {}
@@ -870,7 +872,7 @@ private fun notifyWebViewFailed() {
             }
         }
     }.start()
-}
+ }
 inner class JsBridge { 
         @JavascriptInterface
         fun logoutFacebook() { runOnUiThread { try { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}; try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this@MainActivity, "Facebook logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
