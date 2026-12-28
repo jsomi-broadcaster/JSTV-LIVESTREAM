@@ -752,7 +752,7 @@ private fun startRealStream() {
             // MULTISTREAM: MultiStream fans out 1 encoder -> N URLs, no index fight
 if (wantYt) {
     try {
-        cam.startStream(MultiType.RTMP, 0, ytJstvUrl)
+        cam.startStream(MultiType.RTMP, 1, ytJstvUrl)
     } catch (t: Throwable) {
         Log.e("JSTV_STREAM", "YT startStream crash: $t")
         Toast.makeText(this, "YT START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
@@ -768,7 +768,7 @@ if (wantFb) {
 }
 if (wantTikTok) {
     try {
-        cam.startStream(MultiType.RTMP, 2, tiktokJstvUrl)
+        cam.startStream(MultiType.RTMP, 1, tiktokJstvUrl)
     } catch (t: Throwable) {
         Log.e("JSTV_STREAM", "TikTok startStream crash: $t")
         Toast.makeText(this, "TikTok START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
@@ -821,9 +821,9 @@ private fun notifyWebViewFailed() {
 
     Thread {
         try {
-            try { multiStream?.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
             try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
-            try { multiStream?.stopStream(MultiType.RTMP, 2) } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
             endYtAndFbLive()
             try { multiStream?.stopPreview() } catch (_: Exception) {}
