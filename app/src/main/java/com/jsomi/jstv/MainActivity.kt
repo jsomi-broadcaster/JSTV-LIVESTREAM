@@ -486,21 +486,21 @@ override fun onAuthSuccess() {}
         showOAuth(url) { frag -> val token = frag.substringAfter("access_token=").substringBefore("&"); if (token.isNotEmpty()) { ytAccessToken = token; prefs().edit().putString("yt_token", token).apply(); fetchYtChannelsJstv() } }
     }
 
-    private fun startCameraPreview() {
+        private fun startCameraPreview() {
     val cam = multiStream ?: return
     if (isStartingPreview) return
     isStartingPreview = true
     try {
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                                cam.prepareVideo(1280, 720, 30, 2500 * 1000, 0)
+                                cam.prepareVideo(1280, 720, 2500 * 1000, 30, 2, 0)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
                 false
             }
             val audioPrepared = try {
-                cam.prepareAudio(128 * 1000, true, 44100, false, false)
+                cam.prepareAudio(44100, true, 128 * 1000, false, false)
                 true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
