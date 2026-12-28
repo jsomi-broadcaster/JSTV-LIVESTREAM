@@ -491,25 +491,24 @@ override fun onAuthSuccess() {}
     if (isStartingPreview) return
     isStartingPreview = true
     try {
+                if (!cam.isOnPreview && !cam.isStreaming) {
+            cam.startPreview(openGlView)
+        }
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                                cam.prepareVideo(1280, 720, 30, 2500 * 1000, 0)
-                true
+                cam.prepareVideo(1280, 720, 30, 2500 * 1000, 0)
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
                 false
             }
             val audioPrepared = try {
                 cam.prepareAudio(128 * 1000, true, 44100, false, false)
-                true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
                 false
             }
             isEncoderPrepared = videoPrepared && audioPrepared
-        }
-        if (!cam.isOnPreview && !cam.isStreaming) {
-            cam.startPreview(openGlView)
+            Toast.makeText(this, "PREPARED video=$videoPrepared audio=$audioPrepared", Toast.LENGTH_LONG).show()
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
