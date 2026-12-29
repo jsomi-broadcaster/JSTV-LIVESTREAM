@@ -55,7 +55,7 @@ private val ytChecker = object : ConnectChecker {
     override fun onNewBitrate(bitrate: Long) {
         safeUi {
             if (bitrate > 0 && !ytHasVideo) {
-                ytHasVideo = true
+                ytHasVideo = true; mainHandler.postDelayed({ transitionYtToLive() }, 4000)
                 Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
             }
         }
@@ -758,7 +758,7 @@ private fun notifyWebViewFailed() {
             try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
             endYtAndFbLive()
-            try { multiStream?.stopPreview() } catch (_: Exception) {}
+            runOnUiThread { try { multiStream?.stopPreview() } catch (_: Exception) {} }
 
             isLive = false
             isEncoderPrepared = false
@@ -772,7 +772,7 @@ private fun notifyWebViewFailed() {
             wantFb = false
             ytConnected = false
             fbConnected = false
-            ytHasVideo = false
+            ytHasVideo = false; fbHasVideo = false
                         runOnUiThread {
                 try { webView.evaluateJavascript("onRealStopped();", null) } catch (_: Exception) {}
 
@@ -929,7 +929,7 @@ inner class JsBridge {
         <div class="top"><div style="display:flex;gap:10px"><div class="icon" onclick="openQuick()">...</div><div class="icon" onclick="flip()">FLIP</div></div><div></div></div>
         <div id="ovLogo" class="drag" style="display:none;top:86px;left:16px;background:gold;color:#000;font-weight:bold;padding:8px 12px;border-radius:50%;width:56px;height:56px;align-items:center;justify-content:center;text-align:center;font-size:11px"><span class="removeX" data-remove="ovLogo">✕</span><span id="ovLogoInner">JSTV</span><img id="ovLogoImg" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%"></div>
         <div id="ovTitle" class="drag" style="display:none;top:170px;left:16px;background:rgba(0,0,0,.75);border-left:4px solid gold;padding:10px 14px;border-radius:8px"><span class="removeX" data-remove="ovTitle">✕</span><b id="ovTitleText" contenteditable="true" style="font-size:18px">Mtume Kevin Liyayi</b><br><span id="ovTitleSub" contenteditable="true" style="color:gold;font-size:13px">Jehovah Shalom TV</span></div>
-        <div id="ovHeading" class="drag" style="display:none;top:300px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:10px 
+        <div id="ovHeading" class="drag" style="display:none;top:300px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:10px 16px;border-radius:8px;text-align:center"><span class="removeX" data-remove="ovHeading">✕</span><b id="ovHeadingText" contenteditable="true" style="font-size:20px">SUNDAY SERVICE LIVE</b></div>
         <div id="ovScroll" class="drag" style="display:none;bottom:200px;left:0;width:100%;background:rgba(0,0,0,.7);padding:8px;overflow:hidden"><span class="removeX" data-remove="ovScroll">✕</span><div class="scrollInner" id="ovScrollText" contenteditable="true" style="font-size:15px">📖 Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live - </div></div>
         <div id="ovFile" class="drag" style="display:none;top:430px;left:50%;transform:translateX(-50%);background:#222;padding:10px;border-radius:12px;text-align:center"><span class="removeX" data-remove="ovFile">✕</span><div id="ovFileText">📁 File Overlay</div><video id="ovVideo" style="display:none;width:200px;border-radius:10px" loop muted playsinline></video><img id="ovImage" style="display:none;width:200px;border-radius:10px"></div>
         <div id="ovWidget" class="drag" style="display:none;top:380px;left:50%;transform:translateX(-50%);text-align:center;padding:14px"><span class="removeX" data-remove="ovWidget">✕</span><div id="ovWidgetInner" style="font-size:28px;font-weight:bold">SUNDAY SERVICE LIVE</div><div id="ovWidgetSub" style="font-size:14px;color:gold">Jehovah Shalom TV</div></div>
