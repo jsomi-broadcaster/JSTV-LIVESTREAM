@@ -49,8 +49,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var multiStream: MultiStream? = null
    
 private val ytChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
-    override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
+override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "YT CONNECTING...", Toast.LENGTH_SHORT).show() } }
+override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
     override fun onNewBitrate(bitrate: Long) {
         safeUi {
@@ -66,8 +66,8 @@ private val ytChecker = object : ConnectChecker {
 }
 
 private val fbChecker = object : ConnectChecker {
-    override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "FB CONNECTING...", Toast.LENGTH_SHORT).show() } }
-    override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.makeText(this@MainActivity, "FB REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
+override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(this@MainActivity, "FB CONNECTING...", Toast.LENGTH_SHORT).show() } }
+override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.makeText(this@MainActivity, "FB REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
        override fun onNewBitrate(bitrate: Long) {
         safeUi {
