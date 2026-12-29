@@ -460,38 +460,29 @@ override fun onAuthSuccess() {}
     try {
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                                cam.prepareVideo(1280, 720, 2500 * 1000, 30, 2, 0)
-                true
+                cam.prepareVideo(1280, 720, 2500 * 1000, 30, 2, 0)
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
                 false
             }
             val audioPrepared = try {
                 cam.prepareAudio(44100, true, 128 * 1000, false, false)
-                true
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare audio", e)
                 false
             }
             isEncoderPrepared = videoPrepared && audioPrepared
+            Toast.makeText(this, "PREPARE video=$videoPrepared audio=$audioPrepared", Toast.LENGTH_LONG).show()
         }
         if (!cam.isOnPreview && !cam.isStreaming) {
             cam.startPreview(openGlView)
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
-        } finally {
+    } finally {
         isStartingPreview = false
     }
-                if (overlayFilter == null) {
-            overlayFilter = ImageObjectFilterRender().apply {
-                setScale(100f, 100f)
-            }
-                        try { val ms = multiStream!!; val m = ms.javaClass.methods.firstOrNull { (it.name == "setFilter" || it.name == "addFilter") && it.parameterCount == 1 }; if (m != null) m.invoke(ms, overlayFilter) else { val f = ms.javaClass.superclass?.getDeclaredField("glInterface"); f?.isAccessible = true; val gl = f?.get(ms); val gm = gl?.javaClass?.methods?.firstOrNull { (it.name == "setFilter" || it.name == "addFilter") && it.parameterCount == 1 }; gm?.invoke(gl, overlayFilter); if (gm == null) Toast.makeText(this, "NO FILTER METHOD: " + ms.javaClass.methods.joinToString { it.name }, Toast.LENGTH_LONG).show() } } catch (e: Exception) { Toast.makeText(this, "FILTER ATTACH FAILED: ${e.message}", Toast.LENGTH_LONG).show() }
-            refreshOverlayView()
-            Toast.makeText(this, "OVERLAY FILTER ATTACHED", Toast.LENGTH_SHORT).show()
-        }
-} // <-- this closes startCameraPreview
+}
 private fun flipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
     
 private fun showCountdownThenStart(onDone: () -> Unit) {
