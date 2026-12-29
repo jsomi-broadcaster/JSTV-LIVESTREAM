@@ -53,13 +53,13 @@ override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(t
 override fun onConnectionSuccess() { runOnUiThread { ytConnected = true; Toast.makeText(this@MainActivity, "YT REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !fbConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
     override fun onNewBitrate(bitrate: Long) {
-        safeUi {
-            if (bitrate > 0 && !ytHasVideo) {
-                ytHasVideo = true; mainHandler.postDelayed({ transitionYtToLive() }, 4000)
-                Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
-            }
+    safeUi {
+        if (bitrate > 0 && !ytHasVideo) {
+            ytHasVideo = true
+            Toast.makeText(this@MainActivity, "YT VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
         }
     }
+}
     override fun onDisconnect() { runOnUiThread { ytConnected = false; Toast.makeText(this@MainActivity, "YT DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "YT AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "YT AUTH OK - waiting for REAL CONNECTED", Toast.LENGTH_LONG).show() } }
@@ -70,10 +70,13 @@ override fun onConnectionStarted(url: String) { runOnUiThread { Toast.makeText(t
 override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.makeText(this@MainActivity, "FB REAL CONNECTED", Toast.LENGTH_LONG).show(); onAnyRealConnected() } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB REAL FAILED: $reason", Toast.LENGTH_LONG).show(); if (!isLive && !ytConnected) { pendingLive = false; safeJs("onRealFailed();") } } }
        override fun onNewBitrate(bitrate: Long) {
-        safeUi {
-                        if (bitrate > 0 && !fbHasVideo) { fbHasVideo = true; Toast.makeText(this@MainActivity, "FB VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show() }
+    safeUi {
+        if (bitrate > 0 && !fbHasVideo) {
+            fbHasVideo = true
+            Toast.makeText(this@MainActivity, "FB VIDEO FLOWING - bitrate $bitrate", Toast.LENGTH_LONG).show()
         }
     }
+}
     override fun onDisconnect() { runOnUiThread { fbConnected = false; Toast.makeText(this@MainActivity, "FB DISCONNECTED", Toast.LENGTH_LONG).show() } }
     override fun onAuthError() { runOnUiThread { pendingLive = false; Toast.makeText(this@MainActivity, "FB AUTH ERROR - Login again", Toast.LENGTH_LONG).show(); safeJs("onRealFailed();") } }
     override fun onAuthSuccess() { runOnUiThread { Toast.makeText(this@MainActivity, "FB AUTH OK - waiting for REAL CONNECTED", Toast.LENGTH_LONG).show() } }
@@ -223,21 +226,33 @@ override fun onAuthError() { runOnUiThread {
 override fun onAuthSuccess() {}
     // REAL ORDER: CONNECTING -> CONNECTED -> LIVE - NO FAKE DELAY
     private fun onAnyRealConnected() {
-        if (isLive) { val d2 = mutableListOf<String>(); if (wantYt && ytConnected) d2.add("YouTube"); if (wantFb && fbConnected) d2.add("Facebook"); safeUi { Toast.makeText(this, "LATE JOIN - " + d2.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }; safeJs("onLateLive('" + d2.joinToString(" • ") + "');"); return }
-        if (!pendingLive) return
-        val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
-        if (!anyConnected) return
-        
-        jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }; jstvTimeoutRunnable = null
-        pendingLive = false; isLive = true
-        val dests = mutableListOf<String>()
-        if (wantYt && ytConnected) dests.add("YouTube")
-        if (wantFb && fbConnected) dests.add("Facebook")
-        if (dests.isEmpty()) { pendingLive = false; isLive = false; safeJs("onRealFailed();"); return }
-        safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
-                safeJs("onJstvConnected();")
-        safeJs("onRealLive();")
+    if (isLive) {
+        val d2 = mutableListOf<String>()
+        if (wantFb && fbConnected) d2.add("Facebook")
+        if (wantYt && ytConnected) d2.add("YouTube")
+        safeUi { Toast.makeText(this, "LATE JOIN - " + d2.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
+        safeJs("onLateLive('" + d2.joinToString(" • ") + "');")
+        return
     }
+    if (!pendingLive) return
+    val anyConnected = (wantFb && fbConnected) || (wantYt && ytConnected)
+    if (!anyConnected) return
+    jstvTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+    jstvTimeoutRunnable = null
+    pendingLive = false
+    isLive = true
+    val dests = mutableListOf<String>()
+    if (wantFb && fbConnected) dests.add("Facebook")
+    if (wantYt && ytConnected) dests.add("YouTube")
+    if (dests.isEmpty()) {
+        pendingLive = false
+        isLive = false
+        safeJs("onRealFailed();")
+        return
+    }
+    safeUi { Toast.makeText(this, "LIVE - " + dests.joinToString(" + ") + " - ON AIR", Toast.LENGTH_LONG).show() }
+    safeJs("onRealLive();")
+}
         private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null }
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) else Toast.makeText(this, "Camera DENIED - Go to Settings > Apps > JSTV > Permissions > Camera > Allow", Toast.LENGTH_LONG).show() }
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) { if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openGlView.post { startCameraPreview() } } else Toast.makeText(this, "Mic DENIED - Go to Settings > JSTV > Permissions > Microphone > Allow", Toast.LENGTH_LONG).show() }
