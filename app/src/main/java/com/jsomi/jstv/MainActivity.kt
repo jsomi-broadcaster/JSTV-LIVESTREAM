@@ -1104,7 +1104,7 @@ setInterval(addLogoutButtons, 2000);
     }
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (isLive) return; try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview() } catch (e: Exception) {}; openGlView.postDelayed({ startCameraPreview() }, 300) }
     override fun onResume() { super.onResume(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (::studioContainer.isInitialized && studioContainer.visibility == View.VISIBLE) { studioContainer.bringToFront() } else { webView.bringToFront() }; if (!isLive && !pendingLive) openGlView.post { startCameraPreview() }; try { webView.evaluateJavascript("if(typeof restoreKeys==='function'){restoreKeys();refreshPlatformUI();}", null) } catch (e: Exception) {} }
-    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview() } catch (e: Exception) {} }
+    override fun onPause() { super.onPause(); if (isLive || pendingLive) return; try { if (multiStream?.isOnPreview == true) multiStream?.stopPreview(); isEncoderPrepared = false } catch (e: Exception) {} }
     override fun onDestroy() {
     super.onDestroy()
     try { multiStream?.stopStream() } catch (e: Exception) {}
