@@ -378,25 +378,6 @@ override fun onAuthSuccess() {}
             Toast.makeText(this, "FB SAVED: $body", Toast.LENGTH_LONG).show()
         }
     }
-    private fun transitionYtToLive() {
-        val bId = ytBroadcastIdForTransition
-        if (bId.isEmpty()) return
-        Thread {
-            try {
-                val url = java.net.URL("https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?broadcastStatus=live&id=$bId&part=id,status")
-                val c = url.openConnection() as java.net.HttpURLConnection
-                c.requestMethod = "POST"
-                c.setRequestProperty("Authorization", "Bearer $ytAccessToken")
-                c.setRequestProperty("Content-Type", "application/json")
-                c.doOutput = true
-                c.outputStream.write("{}".toByteArray())
-                val body = try { c.inputStream.bufferedReader().readText() } catch (e: Exception) { c.errorStream?.bufferedReader()?.readText() ?: "" }
-                runOnUiThread { Toast.makeText(this, "YT TRANSITION: $body", Toast.LENGTH_LONG).show() }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "YT TRANSITION FAILED: ${e.message}", Toast.LENGTH_LONG).show() }
-            }
-        }.start()
-    }
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { Log.e("JSTV_STREAM", "mute not in MultiStream yet: $pause") }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
