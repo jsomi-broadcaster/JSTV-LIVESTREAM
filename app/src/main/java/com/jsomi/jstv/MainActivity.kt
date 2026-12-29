@@ -714,24 +714,24 @@ private fun startRealStream() {
     return@runOnUiThread
 }
 
-            pendingLive = true
-                      
-if (wantYt) {
-    try {
-        cam.startStream(MultiType.RTMP, 1, ytJstvUrl)
-    } catch (t: Throwable) {
-        Log.e("JSTV_STREAM", "YT startStream crash: $t")
-        Toast.makeText(this, "YT START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
-    }
-}
-if (wantFb) {
-    try {
-        cam.startStream(MultiType.RTMP, 0, fbJstvUrl)
-    } catch (t: Throwable) {
-        Log.e("JSTV_STREAM", "FB startStream crash: $t")
-        Toast.makeText(this, "FB START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
-    }
-}
+                        pendingLive = true
+
+            if (wantFb) {
+                try {
+                    cam.startStream(MultiType.RTMP, 0, fbJstvUrl)
+                } catch (t: Throwable) {
+                    Log.e("JSTV_STREAM", "FB startStream crash: $t")
+                    Toast.makeText(this, "FB START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            if (wantYt) {
+                try {
+                    cam.startStream(MultiType.RTMP, 1, ytJstvUrl)
+                } catch (t: Throwable) {
+                    Log.e("JSTV_STREAM", "YT startStream crash: $t")
+                    Toast.makeText(this, "YT START FAILED: ${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
             Toast.makeText(this, "CONNECTING - waiting for server...", Toast.LENGTH_SHORT).show()
 
             connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) }
