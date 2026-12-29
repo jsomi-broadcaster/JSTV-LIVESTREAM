@@ -300,27 +300,54 @@ override fun onAuthSuccess() {}
     ytJstvUrl = ""
     ytBroadcastIdForTransition = ""
     val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-    val bJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now)).put("status", JSONObject().put("privacyStatus", "public")).put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true).put("monitorStream", JSONObject().put("enableMonitorStream", false).put("broadcastStreamDelayMs", 0)))
+    val bJson = JSONObject()
+        .put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now))
+        .put("status", JSONObject().put("privacyStatus", "public"))
+        .put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true).put("monitorStream", JSONObject().put("enableMonitorStream", false).put("broadcastStreamDelayMs", 0)))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
         ytBroadcastIdForTransition = bId
-        if (bId.isEmpty()) { Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-                val sJson = JSONObject().put("snippet", JSONObject().put("title", "JSTV Stream")).put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "variable").put("frameRate", "variable"))
+        if (bId.isEmpty()) {
+            Toast.makeText(this, "YouTube rejected: $body1", Toast.LENGTH_LONG).show()
+            ytJstvUrl = ""
+            onReady()
+            return@httpPost
+        }
+        val sJson = JSONObject()
+            .put("snippet", JSONObject().put("title", "JSTV Stream"))
+            .put("cdn", JSONObject().put("ingestionType", "rtmp").put("resolution", "variable").put("frameRate", "variable"))
         httpPost("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn,status", sJson.toString(), ytAccessToken, false) { body2 ->
-            val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }; val sId = j.optString("id"); val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
-            if (sId.isEmpty() || ing == null) { Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-            val ingAddr = ing.optString("ingestionAddress"); val streamName = ing.optString("streamName")
-            if (ingAddr.isBlank() || streamName.isBlank()) { Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show(); ytJstvUrl = ""; onReady(); return@httpPost }
-            ytJstvUrl = "$ingAddr/$streamName"; Log.e("JSTV_STREAM", "YT url: $ytJstvUrl")
+            val j = try { JSONObject(body2) } catch (e: Exception) { JSONObject() }
+            val sId = j.optString("id")
+            val ing = j.optJSONObject("cdn")?.optJSONObject("ingestionInfo")
+            if (sId.isEmpty() || ing == null) {
+                Toast.makeText(this, "YouTube stream rejected: $body2", Toast.LENGTH_LONG).show()
+                ytJstvUrl = ""
+                onReady()
+                return@httpPost
+            }
+            val ingAddr = ing.optString("ingestionAddress")
+            val streamName = ing.optString("streamName")
+            if (ingAddr.isBlank() || streamName.isBlank()) {
+                Toast.makeText(this, "YouTube stream rejected - no ingestion: $body2", Toast.LENGTH_LONG).show()
+                ytJstvUrl = ""
+                onReady()
+                return@httpPost
+            }
+            ytJstvUrl = "$ingAddr/$streamName"
             httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts/bind?id=$bId&part=id,contentDetails&streamId=$sId", "{}", ytAccessToken, false) { body3 ->
-        Log.e("JSTV_STREAM", "YT bind reply: $body3")
-    if (body3.contains("\"error\"")) { Toast.makeText(this, "YT BIND FAILED: $body3", Toast.LENGTH_LONG).show(); ytJstvUrl = "" } else Toast.makeText(this, "YT READY - LIVE_NOW", Toast.LENGTH_LONG).show()
-    onReady()
-}
+                if (body3.contains("\"error\"")) {
+                    Toast.makeText(this, "YT BIND FAILED: $body3", Toast.LENGTH_LONG).show()
+                    ytJstvUrl = ""
+                } else {
+                    Toast.makeText(this, "YT READY - LIVE_NOW", Toast.LENGTH_LONG).show()
+                }
+                onReady()
+            }
         }
     }
 }
-       private var ytBroadcastIdForTransition = ""
+    
      private fun endYtAndFbLive() {
         val bId = ytBroadcastIdForTransition
         if (bId.isNotEmpty()) Thread { try {
@@ -431,22 +458,25 @@ override fun onAuthSuccess() {}
         }
     }
                 private fun createFbLiveJstv(onReady: () -> Unit) {
-        fbJstvUrl = ""
-        fbLiveVideoId = ""
-        val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
-        httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
-            val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
-            val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
-            val liveId = j.optString("id")
-            Log.e("JSTV_STREAM", "FB live_videos: $body")
-            if (url.isEmpty()) { AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK"){d,_ -> d.dismiss()}.show(); fbJstvUrl = ""; onReady(); return@httpPost }
-            fbJstvUrl = url
-            fbLiveVideoId = liveId
-            runOnUiThread { Toast.makeText(this, "FB NEW LIVE ID: $liveId", Toast.LENGTH_LONG).show() }
+    fbJstvUrl = ""
+    fbLiveVideoId = ""
+    val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
+    httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
+        val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
+        val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
+        val liveId = j.optString("id")
+        if (url.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK") { d, _ -> d.dismiss() }.show()
+            fbJstvUrl = ""
             onReady()
+            return@httpPost
         }
+        fbJstvUrl = url
+        fbLiveVideoId = liveId
+        Toast.makeText(this, "FB NEW LIVE ID: $liveId", Toast.LENGTH_LONG).show()
+        onReady()
     }
-    
+}
     private fun loginYouTubeJstv() {
         val scope = "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
                 val url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=${URLEncoder.encode(GOOGLE_REDIRECT, "UTF-8")}&response_type=token&scope=${URLEncoder.encode(scope, "UTF-8")}&include_granted_scopes=true"
