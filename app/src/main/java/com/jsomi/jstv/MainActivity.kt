@@ -739,7 +739,7 @@ private fun notifyWebViewFailed() {
 }
 
             private fun stopRealStream() {
-    if (!isLive && !pendingLive) return
+    if (!isLive && !pendingLive) { runOnUiThread { safeJs("onRealFailed();") }; return }
     pendingLive = false
 
     try { connectTimeoutRunnable?.let { openGlView.removeCallbacks(it) } } catch (_: Throwable) {}
@@ -1072,7 +1072,7 @@ inner class JsBridge {
           box.appendChild(b3);
           d.appendChild(box); document.body.appendChild(d);
         }
-        function endLive(){if(!isLive)return;if(!confirm('End live?'))return;document.getElementById('mainBtn').innerText='ENDING...';if(window.Android)Android.stopLive();else onRealStopped()}
+        function endLive(){if(!confirm('End live?'))return;document.getElementById('mainBtn').innerText='ENDING...';if(window.Android)Android.stopLive();onRealFailed()}
         function saveLiveHistory(dests,mins){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}h.unshift({date:new Date().toLocaleString(),dests:dests.join(', '),mins:mins});safeSet('jstv_history',JSON.stringify(h.slice(0,20)));renderHistory()}
         function renderHistory(){let h=[];try{h=JSON.parse(safeGet('jstv_history')||'[]')}catch(e){}let el=document.getElementById('historyListQuick');if(!el)return;if(h.length===0){el.innerHTML='<p style="color:#aaa">No lives yet on this phone.</p>';return}el.innerHTML=h.map(x=>'<div class="card"><b>'+escHtml(x.date)+'</b><br>'+escHtml(x.dests)+'<br>'+x.mins+' min (This phone only)</div>').join('')}
         function openQuick(){renderHistory();document.getElementById('quickPanel').style.display='block'}
