@@ -505,11 +505,11 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
         }
         if (!cam.isOnPreview && !cam.isStreaming) {
             cam.startPreview(openGlView)
-                   if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
+        if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
             overlayFilter?.setScale(100f, 100f)
             overlayFilter?.setPosition(0f, 0f)
             overlayFilter?.let { cam.setFilter(it) }
-            refreshOverlayView()
+            refreshOverlayView()   
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
@@ -888,11 +888,6 @@ inner class JsBridge {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean { fileCallback?.onReceiveValue(null); fileCallback = cb; try { filePickerLauncher.launch(params?.acceptTypes?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "*/*") } catch (e: Exception) { fileCallback = null; return false }; return true }
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
-        multiStream = MultiStream(this, arrayOf(fbChecker, ytChecker), null, null, null)
-        overlayFilter = ImageObjectFilterRender()
-        overlayFilter?.setScale(100f, 100f)
-        overlayFilter?.setPosition(0f, 0f)
-        overlayFilter?.let { multiStream?.setFilter(it) }
         askPermissionsInOrder()
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
