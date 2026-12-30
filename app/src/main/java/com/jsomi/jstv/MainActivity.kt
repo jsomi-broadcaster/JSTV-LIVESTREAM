@@ -170,7 +170,7 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
          overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
         logo.visibility = View.GONE; title.visibility = View.GONE; head.visibility = View.GONE; scroll.visibility = View.GONE
-        layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 1280, 720); overlayView = layout; return layout
+        layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 720, 1280); overlayView = layout; return layout
     }
     private fun refreshOverlayView() {
     try {
