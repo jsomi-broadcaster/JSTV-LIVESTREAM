@@ -460,7 +460,7 @@ override fun onAuthSuccess() {}
     val bodyStr = "title=" + URLEncoder.encode("JSTV Live", "UTF-8") + "&status=LIVE_NOW&access_token=" + fbPageToken
     httpPost("https://graph.facebook.com/v18.0/$fbPageId/live_videos", bodyStr, "", true) { body ->
         val j = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
-        val url = j.optString("secure_stream_url").ifBlank { j.optString("stream_url") }
+        val url = j.optString("stream_url").ifBlank { j.optString("secure_stream_url") }
         val liveId = j.optString("id")
         if (url.isEmpty()) {
             AlertDialog.Builder(this).setTitle("FB FULL ERROR").setMessage(body).setPositiveButton("OK") { d, _ -> d.dismiss() }.show()
@@ -1030,8 +1030,8 @@ inner class JsBridge {
         function loadFile(inp){let f=inp.files[0];if(!f)return;document.getElementById('fileChosenLabel').innerText='Chosen: '+f.name;document.getElementById('playFileBtn').style.display='block';document.getElementById('addFileBtn').style.display='block';let url=URL.createObjectURL(f);let vid=document.getElementById('ovVideo');let img=document.getElementById('ovImage');if(f.type.startsWith('video')){vid.src=url;vid.style.display='block';img.style.display='none';vid.play()}else{img.src=url;img.style.display='block';vid.style.display='none'}document.getElementById('ovFileText').innerText=f.name;addUploadedFile(f.name);addToScreen('ovFile')}
         function playFile(){let vid=document.getElementById('ovVideo');if(vid.src)vid.play()}
         function fmtTime(s){let m=Math.floor(s/60);let ss=s%60;return(m<10?'0'+m:m)+':'+(ss<10?'0'+ss:ss)}
-        function startLiveTimer(){liveSecs=0;clearInterval(liveTimerInt);liveTimerInt=setInterval(function(){liveSecs++;let t=fmtTime(liveSecs);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+t;let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText=t},1000)}
-        function stopLiveTimer(){clearInterval(liveTimerInt)}
+        function startLiveTimer(){liveSecs=0;clearInterval(liveTimerInt);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE 00:00';let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText='00:00';liveTimerInt=setInterval(function(){liveSecs++;let t=fmtTime(liveSecs);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+t;let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText=t},1000)}
+        function stopLiveTimer(){clearInterval(liveTimerInt);liveTimerInt=null;liveSecs=0;liveStartTime=0}
         function enterLiveMode(){document.body.classList.add('live-mode');document.getElementById('studioPage').style.display='none';document.getElementById('studioPicker').style.display='none';document.getElementById('ovSaver').style.display='none';syncOverlay();deselectAllOv()}
         function exitLiveMode(){document.body.classList.remove('live-mode');document.getElementById('liveBadge').style.display='none';document.getElementById('liveBottomBar').style.display='none';document.getElementById('camLoopSwitch').style.display='none';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';setLiveMode('camera');deselectAllOv()}
         function openIntroPage(){document.getElementById('introPage').style.display='block'}
