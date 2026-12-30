@@ -196,12 +196,12 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
         overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
 
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
-        val heightSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
         view.measure(widthSpec, heightSpec)
-        view.layout(0, 0, 1280, 720)
+        view.layout(0, 0, 720, 1280)
         view.invalidate()
-        try { val bmp = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
+        try { val bmp = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
     } catch (e: Exception) {
         android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
     }
@@ -505,6 +505,11 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
         }
         if (!cam.isOnPreview && !cam.isStreaming) {
             cam.startPreview(openGlView)
+                   if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
+            overlayFilter?.setScale(100f, 100f)
+            overlayFilter?.setPosition(0f, 0f)
+            cam.glInterface.setFilter(overlayFilter)
+            refreshOverlayView()
         }
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
@@ -884,6 +889,10 @@ inner class JsBridge {
         }
         webView.addJavascriptInterface(JsBridge(), "Android")
         multiStream = MultiStream(this, arrayOf(fbChecker, ytChecker), null, null, null)
+        overlayFilter = ImageObjectFilterRender()
+        overlayFilter?.setScale(100f, 100f)
+        overlayFilter?.setPosition(0f, 0f)
+        multiStream?.glInterface?.setFilter(overlayFilter)
         askPermissionsInOrder()
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
