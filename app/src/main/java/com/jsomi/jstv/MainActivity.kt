@@ -508,7 +508,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
                    if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
             overlayFilter?.setScale(100f, 100f)
             overlayFilter?.setPosition(0f, 0f)
-            cam.glInterface.setFilter(overlayFilter)
+            overlayFilter?.let { cam.setFilter(it) }
             refreshOverlayView()
         }
     } catch (e: Exception) {
@@ -892,7 +892,7 @@ inner class JsBridge {
         overlayFilter = ImageObjectFilterRender()
         overlayFilter?.setScale(100f, 100f)
         overlayFilter?.setPosition(0f, 0f)
-        multiStream?.glInterface?.setFilter(overlayFilter)
+        overlayFilter?.let { multiStream?.setFilter(it) }
         askPermissionsInOrder()
         val html = """
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>JSTV Live Studio</title>
