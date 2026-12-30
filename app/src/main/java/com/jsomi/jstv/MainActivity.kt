@@ -508,7 +508,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
         if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
             overlayFilter?.setScale(100f, 100f)
             overlayFilter?.setPosition(0f, 0f)
-            overlayFilter?.let { cam.setFilter(it) }
+            overlayFilter?.let { cam.addFilter(it) }
             refreshOverlayView()   
         }
     } catch (e: Exception) {
