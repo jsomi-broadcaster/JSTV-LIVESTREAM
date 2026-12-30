@@ -319,7 +319,7 @@ override fun onAuthSuccess() {}
     val bJson = JSONObject()
         .put("snippet", JSONObject().put("title", "JSTV Live").put("scheduledStartTime", now))
         .put("status", JSONObject().put("privacyStatus", "public"))
-        .put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true).put("monitorStream", JSONObject().put("enableMonitorStream", false).put("broadcastStreamDelayMs", 0)))
+        .put("contentDetails", JSONObject().put("enableAutoStart", true).put("enableAutoStop", true).put("recordFromStart", true).put("enableDvr", true).put("monitorStream", JSONObject().put("enableMonitorStream", true).put("broadcastStreamDelayMs", 0)))
     httpPost("https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails", bJson.toString(), ytAccessToken, false) { body1 ->
         val bId = try { JSONObject(body1).optString("id") } catch (e: Exception) { "" }
         ytBroadcastIdForTransition = bId
