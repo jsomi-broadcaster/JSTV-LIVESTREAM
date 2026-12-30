@@ -104,10 +104,10 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
     private var streamSubtitle = "Jehovah Shalom TV"
     private var streamHeading = "SUNDAY SERVICE LIVE"
     private var streamScroll = "Jehovah Shalom - The Lord is Peace - Judges 6:24 - Welcome to JSTV Live"
-    private var showLogoOnStream = false
-    private var showTitleOnStream = false
-    private var showHeadingOnStream = false
-    private var showScrollOnStream = false
+    private var showLogoOnStream = true
+    private var showTitleOnStream = true
+    private var showHeadingOnStream = true
+    private var showScrollOnStream = true
     private var overlayView: LinearLayout? = null
     private var overlayLogoTv: TextView? = null
     private var overlayTitleTv: TextView? = null
@@ -489,7 +489,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
     try {
         if (!isEncoderPrepared) {
             val videoPrepared = try {
-                cam.prepareVideo(1280, 720, 2500 * 1000, 30, 2, 0)
+                cam.prepareVideo(1280, 720, 2500 * 1000, 30, 2, CameraHelper.getCameraOrientation(this))
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Failed to prepare video", e)
                 false
