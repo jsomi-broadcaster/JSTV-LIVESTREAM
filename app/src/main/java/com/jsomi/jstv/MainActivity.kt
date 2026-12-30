@@ -365,16 +365,18 @@ override fun onAuthSuccess() {}
 }
     
      private fun endYtAndFbLive() {
-        val bId = ytBroadcastIdForTransition
-        if (bId.isNotEmpty()) Thread { try {
+        val bId = if (wantYt) ytBroadcastIdForTransition else ""
+ytBroadcastIdForTransition = ""
+if (bId.isNotEmpty()) Thread { try {
             val c = java.net.URL("https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?broadcastStatus=complete&id=$bId&part=id,status").openConnection() as java.net.HttpURLConnection
             c.requestMethod = "POST"; c.setRequestProperty("Authorization", "Bearer $ytAccessToken"); c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
             c.outputStream.write("{}".toByteArray())
             val body = try { c.inputStream.bufferedReader().readText() } catch (e: Exception) { c.errorStream?.bufferedReader()?.readText() ?: "" }
             runOnUiThread { Toast.makeText(this, "YT SAVED: $body", Toast.LENGTH_LONG).show() }
         } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "YT SAVE FAILED: ${e.message}", Toast.LENGTH_LONG).show() } } }.start()
-        val fId = fbLiveVideoId
-        if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_live_video=true&access_token=$fbPageToken", "", true) { body ->
+        val fId = if (wantFb) fbLiveVideoId else ""
+fbLiveVideoId = ""
+if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_live_video=true&access_token=$fbPageToken", "", true) { body ->
             Toast.makeText(this, "FB SAVED: $body", Toast.LENGTH_LONG).show()
         }
     }
@@ -772,8 +774,8 @@ private fun notifyWebViewFailed() {
 
     Thread {
         try {
-            try { multiStream?.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
-            try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
+            if (wantFb) try { multiStream?.stopStream(MultiType.RTMP, 0) } catch (_: Exception) {}
+            if (wantYt) try { multiStream?.stopStream(MultiType.RTMP, 1) } catch (_: Exception) {}
             try { Thread.sleep(3000) } catch (_: Exception) {}
             endYtAndFbLive()
             runOnUiThread { try { multiStream?.stopPreview() } catch (_: Exception) {} }
