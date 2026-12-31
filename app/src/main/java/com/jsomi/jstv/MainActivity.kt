@@ -196,12 +196,13 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
         overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
 
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)
-        val heightSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
-        view.measure(widthSpec, heightSpec)
-        view.layout(0, 0, 720, 1280)
+                val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val ow = if (isLand) 1280 else 720
+        val oh = if (isLand) 720 else 1280
+        view.measure(View.MeasureSpec.makeMeasureSpec(ow, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(oh, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, ow, oh)
         view.invalidate()
-        try { val bmp = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
+        try { val bmp = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); val m = android.graphics.Matrix(); m.postScale(1f, -1f); val flipped = android.graphics.Bitmap.createBitmap(bmp, 0, 0, ow, oh, m, true); overlayFilter?.setImage(flipped) } catch (_: Exception) {}
     } catch (e: Exception) {
         android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
     }
