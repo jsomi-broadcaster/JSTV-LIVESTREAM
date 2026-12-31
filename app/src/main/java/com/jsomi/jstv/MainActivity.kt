@@ -383,7 +383,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { Log.e("JSTV_STREAM", "mute not in MultiStream yet: $pause") }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun doFlipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
+    private fun doFlipCamera() { runOnUiThread { try { multiStream?.switchCamera() } catch (e: Exception) { Toast.makeText(this, "Flip failed: ${e.message}", Toast.LENGTH_LONG).show() } } }
                 private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
@@ -503,15 +503,13 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
             isEncoderPrepared = videoPrepared && audioPrepared
             Toast.makeText(this, "PREPARE video=$videoPrepared audio=$audioPrepared", Toast.LENGTH_LONG).show()
         }
-        if (!cam.isOnPreview && !cam.isStreaming) {
-            cam.startPreview(openGlView)
+                if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview(openGlView)
         if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
-            overlayFilter?.setScale(100f, 100f)
-            overlayFilter?.setPosition(0f, 0f)
-              val f = overlayFilter
-                if (f != null) cam.getGlInterface().setFilter(f)
-            refreshOverlayView()   
-        }
+        overlayFilter?.setScale(100f, 100f)
+        overlayFilter?.setPosition(0f, 0f)
+        val f = overlayFilter
+        if (f != null) cam.getGlInterface().setFilter(f)
+        openGlView.postDelayed({ refreshOverlayView() }, 500)
     } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
     } finally {
