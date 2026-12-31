@@ -31,6 +31,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.pedro.common.ConnectChecker
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
