@@ -40,6 +40,7 @@ import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.view.OpenGlView
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import org.json.JSONObject
+import org.json.JSONArray
 import android.app.AlertDialog
 import java.net.HttpURLConnection
 import java.net.URL
@@ -840,7 +841,44 @@ private fun notifyWebViewFailed() {
         }
     }.start()
  }
-inner class JsBridge { 
+    private fun isAdminUser() = (firebaseAuth?.currentUser?.email ?: "") == "liyayikevin52@gmail.com"
+    private fun adminLoadAll() {
+        if (!isAdminUser()) { Toast.makeText(this, "Developer only", Toast.LENGTH_LONG).show(); return }
+        val db = FirebaseFirestore.getInstance(); val out = JSONObject()
+        db.collection("users").get().addOnSuccessListener { us ->
+            val ua = JSONArray(); for (d in us) ua.put(JSONObject().put("uid", d.id).put("name", d.getString("name") ?: "").put("email", d.getString("email") ?: "").put("plan", d.getString("plan") ?: "free").put("expiry", d.getLong("planExpiry") ?: 0L).put("banned", d.getBoolean("banned") ?: false))
+            out.put("users", ua)
+            db.collection("payments").whereEqualTo("status", "pending").get().addOnSuccessListener { ps ->
+                val pa = JSONArray(); for (d in ps) pa.put(JSONObject().put("id", d.id).put("uid", d.getString("uid") ?: "").put("email", d.getString("email") ?: "").put("plan", d.getString("plan") ?: "").put("amount", d.getLong("amount") ?: 0L).put("code", d.getString("code") ?: "").put("phone", d.getString("phone") ?: ""))
+                out.put("payments", pa)
+                db.collection("config").document("app").get().addOnSuccessListener { c ->
+                    out.put("proPrice", c.getLong("proPrice") ?: 499L).put("premPrice", c.getLong("premPrice") ?: 999L).put("offerText", c.getString("offerText") ?: "").put("offerPercent", c.getLong("offerPercent") ?: 0L).put("announcement", c.getString("announcement") ?: "")
+                    safeJs("onAdminData(${JSONObject.quote(out.toString())});")
+                }
+            }
+        }.addOnFailureListener { Toast.makeText(this, "Panel load failed: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+    private fun adminApprove(pid: String, uid: String, plan: String, days: Int) {
+        if (!isAdminUser()) return; val db = FirebaseFirestore.getInstance(); val exp = System.currentTimeMillis() + days.toLong() * 86400000L
+        db.collection("users").document(uid).update(mapOf("plan" to plan, "planExpiry" to exp, "banned" to false)).addOnSuccessListener {
+            db.collection("payments").document(pid).update("status", "approved"); Toast.makeText(this, "Unlocked $plan", Toast.LENGTH_LONG).show(); adminLoadAll()
+        }
+    }
+    private fun adminSetUser(uid: String, plan: String, days: Int, banned: Boolean) {
+        if (!isAdminUser()) return; val exp = if (days > 0) System.currentTimeMillis() + days.toLong() * 86400000L else 0L
+        FirebaseFirestore.getInstance().collection("users").document(uid).update(mapOf("plan" to plan, "planExpiry" to exp, "banned" to banned)).addOnSuccessListener { Toast.makeText(this, "User updated", Toast.LENGTH_SHORT).show(); adminLoadAll() }
+    }
+    private fun adminSaveConfig(pro: Int, prem: Int, offer: String, percent: Int, ann: String) {
+        if (!isAdminUser()) return
+        FirebaseFirestore.getInstance().collection("config").document("app").set(mapOf("proPrice" to pro, "premPrice" to prem, "offerText" to offer, "offerPercent" to percent, "announcement" to ann, "paybill" to "516600", "account" to "5600935001")).addOnSuccessListener { Toast.makeText(this, "Prices/Offer saved", Toast.LENGTH_LONG).show(); adminLoadAll() }
+    }
+    private fun submitPayment(plan: String, amount: Int, code: String, phone: String) {
+        val u = firebaseAuth?.currentUser ?: run { Toast.makeText(this, "Login first", Toast.LENGTH_LONG).show(); return }
+        FirebaseFirestore.getInstance().collection("payments").add(mapOf("uid" to u.uid, "email" to (u.email ?: ""), "plan" to plan, "amount" to amount, "code" to code.uppercase(), "phone" to phone, "status" to "pending", "createdAt" to System.currentTimeMillis()))
+            .addOnSuccessListener { Toast.makeText(this, "Payment sent for approval", Toast.LENGTH_LONG).show(); safeJs("if(window.onPaymentSent)onPaymentSent();") }
+            .addOnFailureListener { Toast.makeText(this, "Failed: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+    inner class JsBridge { 
         @JavascriptInterface
         fun logoutFacebook() { runOnUiThread { try { fbUserToken = ""; fbPageId = ""; fbPageToken = ""; prefs().edit().remove("fb_user_token").remove("fb_page_id").remove("fb_page_token").remove("fb_page_name").apply(); try { com.facebook.login.LoginManager.getInstance().logOut() } catch (_: Throwable) {}; try { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}; webView.evaluateJavascript("onJstvFbRemoved();", null); Toast.makeText(this@MainActivity, "Facebook logged out", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {} } }
 
@@ -863,6 +901,12 @@ inner class JsBridge {
         @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
         @JavascriptInterface fun fetchComments(ytId: String, fbId: String) { runOnUiThread { Toast.makeText(this@MainActivity, "Open Facebook / YouTube app for real comments", Toast.LENGTH_LONG).show() } }
+        @JavascriptInterface fun adminLoadAll() { runOnUiThread { this@MainActivity.adminLoadAll() } }
+        @JavascriptInterface fun adminApprove(pid: String, uid: String, plan: String, days: Int) { runOnUiThread { this@MainActivity.adminApprove(pid, uid, plan, days) } }
+        @JavascriptInterface fun adminReject(pid: String) { runOnUiThread { if (isAdminUser()) FirebaseFirestore.getInstance().collection("payments").document(pid).update("status", "rejected").addOnSuccessListener { this@MainActivity.adminLoadAll() } } }
+        @JavascriptInterface fun adminSetUser(uid: String, plan: String, days: Int, banned: Boolean) { runOnUiThread { this@MainActivity.adminSetUser(uid, plan, days, banned) } }
+        @JavascriptInterface fun adminSaveConfig(pro: Int, prem: Int, offer: String, percent: Int, ann: String) { runOnUiThread { this@MainActivity.adminSaveConfig(pro, prem, offer, percent, ann) } }
+        @JavascriptInterface fun submitPayment(plan: String, amount: Int, code: String, phone: String) { runOnUiThread { this@MainActivity.submitPayment(plan, amount, code, phone) } }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
