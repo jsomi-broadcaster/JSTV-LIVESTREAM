@@ -194,10 +194,11 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
             overlayScrollTv?.text = streamScroll
         }
 
+       val anyShow = showLogoOnStream || showTitleOnStream || showHeadingOnStream || showScrollOnStream
         overlayLogoTv?.visibility = if (showLogoOnStream) View.VISIBLE else View.GONE
-        overlayTitleTv?.visibility = if (showTitleOnStream) View.VISIBLE else View.GONE
+        overlayTitleTv?.visibility = if (showTitleOnStream || !anyShow) View.VISIBLE else View.GONE
         overlayHeadingTv?.visibility = if (showHeadingOnStream) View.VISIBLE else View.GONE
-        overlayScrollTv?.visibility = if (showScrollOnStream) View.VISIBLE else View.GONE
+        overlayScrollTv?.visibility = if (showScrollOnStream || !anyShow) View.VISIBLE else View.GONE
 
                 val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val ow = if (isLand) 1280 else 720
@@ -735,7 +736,12 @@ private fun startRealStream() {
     notifyWebViewFailed()
     return@runOnUiThread
 }
-
+            if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
+            overlayFilter?.setScale(100f, 100f); overlayFilter?.setPosition(0f, 0f)
+            overlayFilter?.let { cam.getGlInterface().setFilter(it) }
+            refreshOverlayView()
+            openGlView.postDelayed({ refreshOverlayView() }, 1000)
+            openGlView.postDelayed({ refreshOverlayView() }, 3000)
                         pendingLive = true
 
             if (wantFb) {
@@ -997,7 +1003,7 @@ private fun notifyWebViewFailed() {
         body.live-mode #p4{padding:0 !important;position:fixed !important;inset:0 !important;background:transparent !important}
         body.live-mode #liveBadge{display:block !important;top:12px !important;left:12px !important;font-size:14px !important;padding:8px 12px !important}
         body.live-mode #liveBar{display:flex !important;top:12px !important;right:12px !important}
-        body.live-mode #liveBottomBar{display:flex !important}
+        body.live-mode #liveBottomBar{display:none !important}
         body.live-mode #camLoopSwitch{display:flex !important}
         .drag{position:fixed;z-index:25;touch-action:none;cursor:move;user-select:none}.drag.selected{outline:2px dashed gold}
         .removeX{display:none !important;position:absolute;top:-14px;right:-14px;width:34px;height:34px;background:red;color:#fff;border-radius:50%;align-items:center;justify-content:center;font-size:18px;font-weight:bold;z-index:999;pointer-events:auto;touch-action:none;box-shadow:0 0 0 2px #fff}
