@@ -383,7 +383,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
     private fun cleanStreamKey(raw: String, isFacebook: Boolean): String { var k = raw.trim().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", ""); if (k.isBlank()) return ""; if (k.contains("://")) { k = when { k.contains("/rtmp/") -> k.substringAfter("/rtmp/"); k.contains("/live2/") -> k.substringAfter("/live2/"); else -> k.substringAfterLast("/") } }; if (!isFacebook && k.contains("?")) k = k.substringBefore("?"); k = k.replace("\"", "").replace("'", ""); return k.trim() }
     private fun tryPauseResume(pause: Boolean) { Log.e("JSTV_STREAM", "mute not in MultiStream yet: $pause") }
     private fun hasPermissions(): Boolean { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    private fun doFlipCamera() { runOnUiThread { try (multiStream?.videoSource as? com.pedro.encoder.input.sources.video.Camera2Source)?.switchCamera()
+    private fun doFlipCamera() { runOnUiThread { try { (multiStream?.videoSource as? com.pedro.encoder.input.sources.video.Camera2Source)?.switchCamera() } catch (e: Exception) { Toast.makeText(this, "Flip failed: ${e.message}", Toast.LENGTH_LONG).show() } } }
     private fun showOAuth(url: String, onToken: (String) -> Unit) {
         val dialogView = WebView(this)
         dialogView.settings.javaScriptEnabled = true
