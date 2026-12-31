@@ -280,6 +280,22 @@ override fun onAuthSuccess() {}
     }
     private fun saveLastLogin() { prefs().edit().putString("last_jstv_uid", jstvUserId).putString("last_jstv_email", jstvUserEmail).putString("last_jstv_name", jstvUserName).apply() }
     private fun isValidEmail(e: String): Boolean = e.contains("@") && e.contains(".") && e.length > 5
+       private fun syncUserToFirestore() {
+        val u = firebaseAuth?.currentUser ?: return
+        val db = try { FirebaseFirestore.getInstance() } catch (e: Exception) { return }
+        val ref = db.collection("users").document(u.uid)
+        ref.get().addOnSuccessListener { doc ->
+            if (!doc.exists()) {
+                ref.set(mapOf("name" to jstvUserName, "email" to (u.email ?: jstvUserEmail), "plan" to "free", "planExpiry" to 0L, "banned" to false, "createdAt" to System.currentTimeMillis(), "lastSeen" to System.currentTimeMillis()))
+            } else {
+                ref.set(mapOf("name" to jstvUserName, "email" to (u.email ?: jstvUserEmail), "lastSeen" to System.currentTimeMillis()), SetOptions.merge())
+                val plan = doc.getString("plan") ?: "free"
+                val expiry = doc.getLong("planExpiry") ?: 0L
+                val banned = doc.getBoolean("banned") ?: false
+                safeJs("if(window.onMyPlan)onMyPlan(${JSONObject.quote(plan)},$expiry,$banned);")
+            }
+        }
+    }
     private fun doEmailAuth(mode: String, name: String, email: String, pass: String) {
         val auth = firebaseAuth
         if (auth == null) { Toast.makeText(this, "Login not configured - Firebase missing", Toast.LENGTH_LONG).show(); return }
