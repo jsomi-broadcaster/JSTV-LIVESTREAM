@@ -173,7 +173,6 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
          overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
         logo.visibility = View.GONE; title.visibility = View.GONE; head.visibility = View.GONE; scroll.visibility = View.GONE
-        layout.addView(logo); layout.addView(head); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 720, 1280); overlayView = layout; return layout
     }
     private fun refreshOverlayView() {
     try {
@@ -206,7 +205,7 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         view.measure(View.MeasureSpec.makeMeasureSpec(ow, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(oh, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, ow, oh)
         view.invalidate()
-        try { val bmp = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); val m = android.graphics.Matrix(); m.postScale(1f, -1f); val flipped = android.graphics.Bitmap.createBitmap(bmp, 0, 0, ow, oh, m, true); overlayFilter?.setImage(flipped) } catch (_: Exception) {}
+      try { val bmp = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
     } catch (e: Exception) {
         android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
     }
@@ -537,7 +536,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
         isStartingPreview = false
     }
 }
-private fun flipCamera() { runOnUiThread { Toast.makeText(this, "Flip not available yet", Toast.LENGTH_SHORT).show() } }
+private fun flipCamera() { runOnUiThread { try { multiStream?.switchCamera(); openGlView.postDelayed({ refreshOverlayView() }, 800); Toast.makeText(this, "Camera flipped", Toast.LENGTH_SHORT).show() } catch (e: Exception) { Toast.makeText(this, "Flip failed: ${e.message}", Toast.LENGTH_LONG).show() } } }
     
 private fun showCountdownThenStart(onDone: () -> Unit) {
     val dialogView = TextView(this).apply {
@@ -1124,8 +1123,8 @@ private fun notifyWebViewFailed() {
         function fmtTime(s){let m=Math.floor(s/60);let ss=s%60;return(m<10?'0'+m:m)+':'+(ss<10?'0'+ss:ss)}
         function startLiveTimer(){liveSecs=0;clearInterval(liveTimerInt);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE 00:00';let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText='00:00';liveTimerInt=setInterval(function(){liveSecs++;let t=fmtTime(liveSecs);let b=document.getElementById('liveBadge');if(b)b.innerText='● LIVE '+t;let bt=document.getElementById('liveBottomTime');if(bt)bt.innerText=t},1000)}
         function stopLiveTimer(){clearInterval(liveTimerInt);liveTimerInt=null;liveSecs=0;liveStartTime=0}
-        function enterLiveMode(){document.body.classList.add('live-mode');document.getElementById('studioPage').style.display='none';document.getElementById('studioPicker').style.display='none';document.getElementById('ovSaver').style.display='none';syncOverlay();deselectAllOv()}
-        function exitLiveMode(){document.body.classList.remove('live-mode');document.getElementById('liveBadge').style.display='none';document.getElementById('liveBottomBar').style.display='none';document.getElementById('camLoopSwitch').style.display='none';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';setLiveMode('camera');deselectAllOv()}
+        function enterLiveMode(){document.body.classList.add('live-mode');let tb=document.querySelector('.tabs');if(tb)tb.style.display='none';document.getElementById('studioPage').style.display='none';document.getElementById('studioPicker').style.display='none';document.getElementById('ovSaver').style.display='none';syncOverlay();deselectAllOv()}
+        function exitLiveMode(){document.body.classList.remove('live-mode');let tb=document.querySelector('.tabs');if(tb)tb.style.display='';document.getElementById('liveBadge').style.display='none';document.getElementById('liveBottomBar').style.display='none';document.getElementById('camLoopSwitch').style.display='none';document.getElementById('pauseBanner').style.display='none';document.getElementById('ovSaver').style.display='none';setLiveMode('camera');deselectAllOv()}
         function openIntroPage(){document.getElementById('introPage').style.display='block'}
         function loadIntroFile(inp){let f=inp.files[0];if(!f)return;introUrl=URL.createObjectURL(f);introIsVideo=f.type.startsWith('video');alert('Intro file loaded for this session only - Not saved, will be gone after restart')}
         function saveIntroAndContinue(){introEnabled=document.getElementById('introEnabled').checked;document.getElementById('introPage').style.display='none';openOneStudio()}
