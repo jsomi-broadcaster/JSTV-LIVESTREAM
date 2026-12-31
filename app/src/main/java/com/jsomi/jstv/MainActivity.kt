@@ -173,6 +173,7 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
          overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
         logo.visibility = View.GONE; title.visibility = View.GONE; head.visibility = View.GONE; scroll.visibility = View.GONE
+          layout.addView(logo); layout.addView(head); val spacer = View(this); layout.addView(spacer, LinearLayout.LayoutParams(-1, 0, 1f)); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 720, 1280); overlayView = layout; return layout
     }
     private fun refreshOverlayView() {
     try {
@@ -536,7 +537,7 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
         isStartingPreview = false
     }
 }
-private fun flipCamera() { runOnUiThread { try { multiStream?.switchCamera(); openGlView.postDelayed({ refreshOverlayView() }, 800); Toast.makeText(this, "Camera flipped", Toast.LENGTH_SHORT).show() } catch (e: Exception) { Toast.makeText(this, "Flip failed: ${e.message}", Toast.LENGTH_LONG).show() } } }
+private fun flipCamera() { runOnUiThread { try { val src = multiStream?.javaClass?.getMethod("getVideoSource")?.invoke(multiStream); if (src != null) src.javaClass.getMethod("switchCamera").invoke(src) else multiStream?.javaClass?.getMethod("switchCamera")?.invoke(multiStream); openGlView.postDelayed({ refreshOverlayView() }, 800); Toast.makeText(this, "Camera flipped", Toast.LENGTH_SHORT).show() } catch (e: Exception) { Toast.makeText(this, "Flip failed: ${e.cause?.message ?: e.message}", Toast.LENGTH_LONG).show() } } }
     
 private fun showCountdownThenStart(onDone: () -> Unit) {
     val dialogView = TextView(this).apply {
