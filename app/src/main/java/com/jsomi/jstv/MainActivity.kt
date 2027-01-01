@@ -524,7 +524,8 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
             }
             isEncoderPrepared = videoPrepared && audioPrepared
             }
-        } catch (e: Exception) {
+         if (!cam.isOnPreview) cam.startPreview(openGlView)
+    } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
     } finally {
         isStartingPreview = false
