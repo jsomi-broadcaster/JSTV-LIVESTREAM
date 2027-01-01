@@ -116,7 +116,7 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
     private var overlayTitleTv: TextView? = null
     private var overlayHeadingTv: TextView? = null
     private var overlayScrollTv: TextView? = null
-    private var overlayFilter: ImageObjectFilterRender? = null
+    private var overlayFilter: ImageObjectFilterRender? = null; private var overlayTickerOn = false
     private var isEncoderPrepared = false
     private val FACEBOOK_APP_ID = "1144892621848858"
     private val GOOGLE_CLIENT_ID = "963989598148-7d0dspfualn2dm9b47eru19lhp0s5dpt.apps.googleusercontent.com"
@@ -170,7 +170,7 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
         val logo = TextView(this); logo.text = streamLogo; logo.textSize = 28f; logo.setTypeface(null, Typeface.BOLD); logo.setTextColor(Color.YELLOW); logo.setPadding(20, 10, 20, 10)
         val title = TextView(this); title.text = streamTitle + "\n" + streamSubtitle; title.textSize = 20f; title.setTypeface(null, Typeface.BOLD); title.setTextColor(Color.WHITE); title.setBackgroundColor(Color.argb(150, 0, 0, 0)); title.setPadding(20, 10, 20, 10)
         val head = TextView(this); head.text = streamHeading; head.textSize = 22f; head.setTypeface(null, Typeface.BOLD); head.setTextColor(Color.WHITE); head.setBackgroundColor(Color.argb(150, 0, 0, 0)); head.gravity = Gravity.CENTER; head.setPadding(20, 10, 20, 10)
-        val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8)
+        val scroll = TextView(this); scroll.text = streamScroll; scroll.textSize = 16f; scroll.setTextColor(Color.WHITE); scroll.setBackgroundColor(Color.argb(150, 0, 0, 0)); scroll.setPadding(20, 8, 20, 8); scroll.setSingleLine(true); scroll.ellipsize = null
          overlayLogoTv = logo; overlayTitleTv = title; overlayHeadingTv = head; overlayScrollTv = scroll
         logo.visibility = View.GONE; title.visibility = View.GONE; head.visibility = View.GONE; scroll.visibility = View.GONE
           layout.addView(logo); layout.addView(head); val spacer = View(this); layout.addView(spacer, LinearLayout.LayoutParams(-1, 0, 1f)); layout.addView(title); layout.addView(scroll); layout.measure(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT); layout.layout(0, 0, 720, 1280); overlayView = layout; return layout
@@ -203,10 +203,11 @@ override fun onConnectionSuccess() { runOnUiThread { fbConnected = true; Toast.m
                 val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val ow = if (isLand) 1280 else 720
         val oh = if (isLand) 720 else 1280
+        val stv = overlayScrollTv; if (stv != null && stv.visibility == View.VISIBLE) { val tw = stv.paint.measureText(streamScroll).toInt(); val cycle = (ow + tw).coerceAtLeast(1); val off = ((System.currentTimeMillis() / 8) % cycle).toInt(); stv.setPadding(ow - off, 8, 0, 8) }
         view.measure(View.MeasureSpec.makeMeasureSpec(ow, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(oh, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, ow, oh)
         view.invalidate()
-      try { val bmp = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}
+            try { val bmp = android.graphics.Bitmap.createBitmap(ow, oh, android.graphics.Bitmap.Config.ARGB_8888); view.draw(android.graphics.Canvas(bmp)); overlayFilter?.setImage(bmp) } catch (_: Exception) {}; if (!overlayTickerOn && overlayFilter != null) { overlayTickerOn = true; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(object : Runnable { override fun run() { if (overlayFilter == null) { overlayTickerOn = false; return }; refreshOverlayView(); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 50) } }, 50) }
     } catch (e: Exception) {
         android.util.Log.e("StreamOverlay", "Failed to refresh overlay view", e)
     }
