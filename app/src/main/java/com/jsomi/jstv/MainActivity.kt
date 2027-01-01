@@ -523,13 +523,6 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
                 false
             }
             isEncoderPrepared = videoPrepared && audioPrepared
-            Toast.makeText(this, "PREPARE video=$videoPrepared audio=$audioPrepared", Toast.LENGTH_LONG).show()
-        }
-                if (!cam.isOnPreview && !cam.isStreaming) cam.startPreview(openGlView)
-        if (overlayFilter == null) overlayFilter = ImageObjectFilterRender()
-        overlayFilter?.setScale(100f, 100f)
-        overlayFilter?.setPosition(0f, 0f)
-        val f = overlayFilter
         if (f != null) cam.getGlInterface().setFilter(f)
         openGlView.postDelayed({ refreshOverlayView() }, 500)
     } catch (e: Exception) {
