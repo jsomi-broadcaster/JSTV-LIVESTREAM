@@ -289,13 +289,13 @@ override fun onAuthSuccess() {}
         val ref = db.collection("users").document(u.uid)
         ref.get().addOnSuccessListener { doc ->
             if (!doc.exists()) {
-          val exp = System.currentTimeMillis() + 14L * 24 * 60 * 60 * 1000; ref.set(mapOf("name" to jstvUserName, "email" to (u.email ?: jstvUserEmail), "plan" to "trial", "planExpiry" to exp, "banned" to false, "createdAt" to System.currentTimeMillis(), "lastSeen" to System.currentTimeMillis())).addOnSuccessListener { safeJs("if(window.onMyPlan)onMyPlan('trial',$exp,false);") }
+                          val exp = System.currentTimeMillis() + 14L * 24 * 60 * 60 * 1000; ref.set(mapOf("name" to jstvUserName, "email" to (u.email ?: jstvUserEmail), "plan" to "trial", "planExpiry" to exp, "banned" to false, "createdAt" to System.currentTimeMillis(), "lastSeen" to System.currentTimeMillis())).addOnSuccessListener { safeJs("if(window.onMyPlan)onMyPlan('trial',$exp,false);") }
             } else {
                 ref.set(mapOf("name" to jstvUserName, "email" to (u.email ?: jstvUserEmail), "lastSeen" to System.currentTimeMillis()), SetOptions.merge())
                 val plan = doc.getString("plan") ?: "free"
                 val expiry = doc.getLong("planExpiry") ?: 0L
                 val banned = doc.getBoolean("banned") ?: false
-                 if ((plan == "free" || plan == "trial") && expiry == 0L && !banned) { val exp = System.currentTimeMillis() + 14L * 24 * 60 * 60 * 1000; ref.update(mapOf("plan" to "trial", "planExpiry" to exp)); safeJs("if(window.onMyPlan)onMyPlan('trial',$exp,false);") } else safeJs("if(window.onMyPlan)onMyPlan(${JSONObject.quote(plan)},$expiry,$banned);")
+                                 if ((plan == "free" || plan == "trial") && expiry == 0L && !banned) { val exp = System.currentTimeMillis() + 14L * 24 * 60 * 60 * 1000; ref.update(mapOf("plan" to "trial", "planExpiry" to exp)); safeJs("if(window.onMyPlan)onMyPlan('trial',$exp,false);") } else safeJs("if(window.onMyPlan)onMyPlan(${JSONObject.quote(plan)},$expiry,$banned);")
             }
         }
     }
@@ -308,13 +308,13 @@ override fun onAuthSuccess() {}
         if (mode == "signup") {
             auth.createUserWithEmailAndPassword(email, pass).addOnSuccessListener { r ->
                 val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = name.ifBlank { email.substringBefore("@") }
-              prefs().edit().putBoolean("registered_${u.uid}", true).apply(); saveLastLogin(); syncUserToFirestore()
+                              prefs().edit().putBoolean("registered_${u.uid}", true).apply(); saveLastLogin(); syncUserToFirestore()
                 val a = listOf(jstvUserName, jstvUserEmail, "signup", "true", "false").joinToString(",") { JSONObject.quote(it) }
                 safeJs("loggedInEmail='$jstvUserEmail';document.querySelectorAll('.page').forEach(function(p){p.style.display='none'});document.getElementById('p4').style.display='block';document.getElementById('loginStatus').innerText='Welcome $jstvUserEmail';"); Toast.makeText(this, "Welcome back $jstvUserEmail", Toast.LENGTH_SHORT).show()
             }.addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("already in use")) Toast.makeText(this, "You already have an account - Tap Sign In with Email", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign Up failed: $m", Toast.LENGTH_LONG).show() }
         } else {
             auth.signInWithEmailAndPassword(email, pass).addOnSuccessListener { r ->
-             val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = u.displayName ?: email.substringBefore("@"); saveLastLogin(); syncUserToFirestore()
+                             val u = r.user ?: return@addOnSuccessListener; jstvUserId = u.uid; jstvUserEmail = u.email ?: email; jstvUserName = u.displayName ?: email.substringBefore("@"); saveLastLogin(); syncUserToFirestore()
                 val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }
                 webView.evaluateJavascript("onGoogleLogin($a);", null); Toast.makeText(this, "Welcome back $jstvUserEmail", Toast.LENGTH_SHORT).show()
             }.addOnFailureListener { e -> val m = e.message ?: ""; if (m.contains("incorrect") || m.contains("invalid") || m.contains("credential")) Toast.makeText(this, "Wrong password - Tap Forgot Password", Toast.LENGTH_LONG).show() else Toast.makeText(this, "Sign In failed: $m", Toast.LENGTH_LONG).show() }
@@ -324,7 +324,7 @@ override fun onAuthSuccess() {}
     private fun doSignOut() { try { firebaseAuth?.signOut() } catch (e: Exception) {}; jstvUserId = ""; jstvUserEmail = ""; jstvUserName = ""; prefs().edit().remove("last_jstv_uid").remove("last_jstv_email").remove("last_jstv_name").apply(); webView.evaluateJavascript("onLoggedOut();", null); Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show() }
     private fun restoreLoginSession() {
         val auth = firebaseAuth; val u = auth?.currentUser
-      if (u != null) { jstvUserId = u.uid; jstvUserEmail = u.email ?: prefs().getString("last_jstv_email", "") ?: ""; jstvUserName = u.displayName ?: prefs().getString("last_jstv_name", "") ?: jstvUserEmail.substringBefore("@"); saveLastLogin(); syncUserToFirestore(); val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); return }
+              if (u != null) { jstvUserId = u.uid; jstvUserEmail = u.email ?: prefs().getString("last_jstv_email", "") ?: ""; jstvUserName = u.displayName ?: prefs().getString("last_jstv_name", "") ?: jstvUserEmail.substringBefore("@"); saveLastLogin(); syncUserToFirestore(); val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null); return }
         val lastEmail = prefs().getString("last_jstv_email", "") ?: ""; val lastName = prefs().getString("last_jstv_name", "") ?: ""; val lastUid = prefs().getString("last_jstv_uid", "") ?: ""
         if (lastEmail.isNotBlank() && lastUid.isNotBlank()) { jstvUserId = lastUid; jstvUserEmail = lastEmail; jstvUserName = lastName.ifBlank { lastEmail.substringBefore("@") }; val a = listOf(jstvUserName, jstvUserEmail, "signin", "false", "false").joinToString(",") { JSONObject.quote(it) }; webView.evaluateJavascript("onGoogleLogin($a);", null) }
     }
