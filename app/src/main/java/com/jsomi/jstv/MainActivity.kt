@@ -523,9 +523,8 @@ if (fId.isNotEmpty()) httpPost("https://graph.facebook.com/v18.0/$fId", "end_liv
                 false
             }
             isEncoderPrepared = videoPrepared && audioPrepared
-        if (f != null) cam.getGlInterface().setFilter(f)
-        openGlView.postDelayed({ refreshOverlayView() }, 500)
-    } catch (e: Exception) {
+            }
+        } catch (e: Exception) {
         Log.e("CameraPreview", "Error starting camera preview", e)
     } finally {
         isStartingPreview = false
