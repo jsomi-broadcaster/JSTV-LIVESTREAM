@@ -649,7 +649,7 @@ try { AccessToken.setCurrentAccessToken(null) } catch (_: Throwable) {}
         Log.e("JSTV_STREAM", "startJstvLive crash: $t")
         failStreamStart()
     }
-}
+} private fun startKeyLive(fbKey: String, ytKey: String) { if (pendingLive || isLive) { Toast.makeText(this, "Already going live...", Toast.LENGTH_SHORT).show(); return }; wantFb = fbKey.isNotBlank(); wantYt = ytKey.isNotBlank(); if (!wantFb && !wantYt) { Toast.makeText(this, "Paste Stream Key first", Toast.LENGTH_LONG).show(); return }; fbConnected = false; ytConnected = false; ytHasVideo = false; fbHasVideo = false; fbJstvUrl = if (wantFb) "rtmps://live-api-s.facebook.com:443/rtmp/" + cleanStreamKey(fbKey, true) else ""; ytJstvUrl = if (wantYt) "rtmp://a.rtmp.youtube.com/live2/" + cleanStreamKey(ytKey, false) else ""; pendingLive = true; safeJs("onJstvConnecting();"); startRealStream() }
 
 private fun proceedWithYouTube() {
     createYtLiveJstv {
@@ -902,7 +902,7 @@ private fun notifyWebViewFailed() {
         @JavascriptInterface fun openPlatformStudio(p: String) { runOnUiThread { val np = normPlatform(p); studioPendingPlatform = np; openStudioInChrome(np) } }
         @JavascriptInterface fun jstvLoginFb() { runOnUiThread { loginFacebookJstv() } }
         @JavascriptInterface fun jstvLoginYt() { runOnUiThread { loginYouTubeJstv() } }
-        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt) } }
+        @JavascriptInterface fun startJstvLive(fb: Boolean, yt: Boolean) { runOnUiThread { this@MainActivity.startJstvLive(fb, yt) } } @JavascriptInterface fun startKeyLive(fbKey: String, ytKey: String) { runOnUiThread { this@MainActivity.startKeyLive(fbKey, ytKey) } }
         @JavascriptInterface fun stopLive() { runOnUiThread { stopRealStream() } }
         @JavascriptInterface fun flipCamera() { runOnUiThread { doFlipCamera() } }
         @JavascriptInterface fun restartPreview() { runOnUiThread { startCameraPreview() } }
@@ -1054,7 +1054,7 @@ private fun notifyWebViewFailed() {
         <div class="card" style="border:2px solid #FFD700"><b>☑️ 1. TICK WHERE YOU WANT TO GO LIVE</b>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkFb" style="width:28px;height:28px" onchange="setTick('fb',this.checked)"><span style="width:36px;height:36px;background:#1877F2;border-radius:50%;display:flex;align-items:center;justify-content:center">f</span> Facebook <span id="chkFbState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
         <label style="display:flex;align-items:center;gap:12px;background:#222;border-radius:12px;padding:14px;margin:10px 0;font-weight:bold"><input type="checkbox" id="chkYt" style="width:28px;height:28px" onchange="setTick('yt',this.checked)"><span style="width:36px;height:36px;background:#FF0000;border-radius:12px;display:flex;align-items:center;justify-content:center">▶</span> YouTube <span id="chkYtState" style="margin-left:auto;color:#aaa;font-size:13px">Not ticked</span></label>
-        <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button></div>
+        <div class="card" style="border:2px solid #1877F2"><b>📘 2. FACEBOOK - DIRECT</b><p id="fbJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Facebook</p><button class="btn" style="background:#1877F2;color:#fff" onclick="jstvLoginFb()">+ ADD FACEBOOK - LOGIN WITH YOUR ACCOUNT</button><p style="color:#aaa;text-align:center">OR paste Stream Key:</p><input id="fbKeyPaste" placeholder="Paste Facebook Stream Key here" oninput="pasteKey('fb',this.value)"></div>
         <div class="card" style="border:2px solid #FF0000"><b>▶️ 3. YOUTUBE - DIRECT</b><p id="ytJstvState" style="color:#aaa;font-size:13px">Not added - Login with YOUR Google</p><button class="btn" style="background:#FF0000;color:#fff" onclick="jstvLoginYt()">+ ADD YOUTUBE - LOGIN WITH YOUR GOOGLE</button></div>
         <input id="fbKeyInput" style="display:none"><input id="ytKeyInput" style="display:none">
         <button class="big" onclick="startFromOneStudio()">START LIVE - JSTV DIRECT</button><button class="btn btn-dark" onclick="closeOneStudio()">Cancel</button></div>
